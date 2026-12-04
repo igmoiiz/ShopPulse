@@ -41,3 +41,27 @@ Derived from the medians above:
   duplicates of an earlier row in that block (kept, per §2.4).
 - The every-100th sample thins each session to ~1% of its events, so no bot sessions appear
   at the default thresholds; bot thresholds must be calibrated on the full file.
+
+## Update: 10% subset and full month (used in the Part 1 report)
+
+Inputs: `data/subset_10pct.csv` = first 4,244,876 rows of `2019-Oct.csv` (`scripts/make_subsets.py --fraction 0.1`);
+full `2019-Oct.csv` (42,448,764 rows). Spark runs use `--driver-memory 4g`, 48 shuffle partitions, AQE off.
+
+| Run | Runs | Median total (s) | Notes |
+|---|---|---|---|
+| Baseline, subset | 5 | 46.098 | peak memory 376 MB |
+| Baseline `--parse-only`, subset | 5 | 28.283 | rerun; see below |
+| Spark `local[1]`, subset | 5 | 89.497 | sum of task time 79.488 s, shuffle 189.4 MB |
+| Spark `local[2]`, subset | 5 | 67.764 | sum of task time 110.225 s |
+| Baseline, full October | 1 (no warm-up) | 526.432 | peak memory 3,326 MB |
+
+- **Discarded runs:** the first five `baseline-parse` subset runs were bimodal (24 s / 52 s) because package
+  installs were running on the same machine at the time. They are kept in
+  [timings_discarded.csv](timings_discarded.csv) and were replaced by a clean rerun.
+- **Task slowdown:** with 2 threads the summed task time is 1.39× the 1-thread value, so each task runs
+  slower when two share the machine (memory bandwidth, caches, JVM GC). This explains the low pilot
+  speedup (1.32×, Karp–Flatt e = 0.51) and is built into the prediction model (`report/part1/predict.py`).
+- **Hotspots** (cProfile, 1% sample): `parse_line` 4.5 s of a 9.1 s profiled run (about 0.9 s in regex
+  checks), `add_event` 2.7 s.
+- **Sessions crossing boundaries** (`scripts/session_span.py`, subset): 922,659 sessions; 7.6% span more
+  than one hour, 0.31% more than one date.

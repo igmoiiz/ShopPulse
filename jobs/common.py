@@ -1,4 +1,8 @@
 """SparkSession builder, reading + cleaning (CLAUDE.md §6.2) and the CSV writer."""
+import json
+import urllib.request
+from pathlib import Path
+
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
@@ -8,10 +12,14 @@ import config
 from baseline.baseline import write_sorted_csv  # noqa: F401  (re-exported)
 
 
-def build_spark(app_name="ShopPulse", master=None, shuffle_partitions=48, aqe=False):
+LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
+
+
+def build_spark(app_name="ShopPulse", master=None, shuffle_partitions=48, aqe=False, event_log=False):
     """Create the SparkSession with the settings of §6.5.
 
     `master` is only set when given; under spark-submit the --master flag decides.
+    event_log=True writes Spark event logs to logs/ (needs Linux, or winutils.exe on Windows).
     """
     builder = (
         SparkSession.builder.appName(app_name)
@@ -19,9 +27,36 @@ def build_spark(app_name="ShopPulse", master=None, shuffle_partitions=48, aqe=Fa
         .config("spark.sql.adaptive.enabled", str(aqe).lower())  # off: controlled experiments
         .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
     )
+    if event_log:
+        LOG_DIR.mkdir(exist_ok=True)
+        builder = (builder.config("spark.eventLog.enabled", "true")
+                   .config("spark.eventLog.dir", LOG_DIR.as_uri()))
     if master:
         builder = builder.master(master)
     return builder.getOrCreate()
+
+
+def stage_metrics(spark):
+    """Sum task metrics over all completed stages, read from Spark's REST API (§10.4).
+
+    The application UI (port 4040 by default) serves the same numbers as the event logs.
+    Returns seconds for times and bytes for shuffle volume.
+    """
+    url = (f"{spark.sparkContext.uiWebUrl}/api/v1/applications/"
+           f"{spark.sparkContext.applicationId}/stages?status=complete")
+    with urllib.request.urlopen(url) as response:
+        stages = json.load(response)
+    total = {key: sum(stage.get(key, 0) for stage in stages) for key in (
+        "executorRunTime", "shuffleFetchWaitTime", "shuffleWriteTime",
+        "shuffleReadBytes", "shuffleWriteBytes")}
+    return {
+        "compute_s": round(total["executorRunTime"] / 1000, 3),          # milliseconds
+        "shuffle_wait_s": round(total["shuffleFetchWaitTime"] / 1000, 3),  # milliseconds
+        "shuffle_write_s": round(total["shuffleWriteTime"] / 1e9, 3),      # nanoseconds
+        "shuffle_bytes": total["shuffleWriteBytes"],
+        "shuffle_read_bytes": total["shuffleReadBytes"],
+        "stages": len(stages),
+    }
 
 
 def read_events(spark, paths):

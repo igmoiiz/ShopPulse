@@ -335,7 +335,7 @@ Spark never uses `inferSchema` (slow, and types could differ from the baseline);
 | `spark.executor.cores` | physical cores of the smallest laptop | Equal executors |
 | `spark.executor.memory` | ~50–60% of laptop RAM (e.g. `4g` on 8 GB) | Leave room for OS + Python workers |
 | `spark.driver.memory` | `2g` | Results collected are small |
-| `spark.eventLog.enabled` | `true` | Post-run compute vs shuffle analysis (§10.4) |
+| `spark.eventLog.enabled` | `true` on the Linux cluster (`--event-log`); off by default because on Windows it needs Hadoop's `winutils.exe` | Post-run analysis (§10.4). Every run also records the same per-stage totals from Spark's REST API (`jobs/common.stage_metrics`) |
 | `spark.eventLog.dir` | `file:///home/<user>/ShopPulse/logs` | |
 | `spark.task.maxFailures` | `4` (default) | Retries for fault tolerance |
 | `spark.speculation` | `false` default; one experiment with `true` | Straggler mitigation discussion |
@@ -456,8 +456,9 @@ Not used (and why): Hadoop/HDFS (local copies suffice), MPI (aborts on failure),
 
 ### 10.5 `results/timings.csv` schema
 ```
-run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,salt,aqe,dataset,rows,repeat,total_s,read_clean_s,analyses_s,write_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok
+run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,salt,aqe,dataset,rows,repeat,total_s,read_clean_s,analyses_s,write_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok,peak_mem_mb,app_id
 ```
+`peak_mem_mb`: baseline peak resident memory (`baseline/memory.py`). `app_id`: Spark application id = event-log file name in `logs/`.
 
 ---
 
@@ -471,9 +472,20 @@ run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,sal
 - Communication model per shuffle: `T_shuffle ≈ n_blocks * α + B * β` (α: per-block latency, β: 1/bandwidth, measured on the LAN with a simple file transfer/ping test; B from event logs).
 - `f` (serial fraction) estimated in Part 1 by profiling the baseline and a `local[1]` run on the sample: driver-side collect/sort/write + job setup.
 
-### 11.2 Targets (proposals — finalise in Part 1 from profiling; do NOT treat as results)
-| Target | Proposed |
-|---|---|
+### 11.2 Targets (finalised in Part 1 from profiling and the model in `report/part1/predict.py`)
+Predicted values use the 5 GHz-router scenario and the measured task slowdown (k = 1.39 at 2 threads); targets sit slightly below the predictions.
+| Target | Predicted | Target |
+|---|---|---|
+| T1 Single node, local[4] vs local[1] | 2.38× | ≥ 2.2× |
+| T2 3 nodes vs 1 node, strong scaling, full October | 2.11× | ≥ 1.9× |
+| T3 Full October on 3 nodes (baseline: 526 s, 1 run) | 135.5 s | ≤ 2.5 min |
+| T4 Weak-scaling efficiency at 3 nodes | 75% | ≥ 70% |
+| T5 Shuffle share of total time at 3 nodes | 25% | ≤ 30% |
+| T6 Salting: max/median task time ratio | — | reduced by ≥ 50% |
+| T7 Failure run | — | completes automatically, output IDENTICAL |
+| T8 Recovery overhead | — | ≤ 30% of failure-free runtime |
+
+---|---|
 | Single node, local[4] vs local[1] (4 physical cores) | ≥ 3.0× |
 | 3 nodes vs 1 node, strong scaling | ≥ 2.2× (re-check after measuring LAN bandwidth in Part 1; a Wi-Fi hotspot may make this optimistic — prefer a router on 5 GHz or Ethernet) |
 | Weak-scaling efficiency at 3 nodes | ≥ 75% |
@@ -568,13 +580,13 @@ Live progress during the demo is shown in the Spark UI (http://pc1:4040), not th
 
 ---
 
-## 17. Team Roles (fill in names)
+## 17. Team Roles
 
 | Member | Ownership |
 |---|---|
-| Member 1 | Baseline, parsing/cleaning, tests, correctness, Part 2 experiments 8.3–8.4 |
-| Member 2 | Spark job, partitioning and skew experiments (8.2, 8.5), cluster setup, fault tolerance (8.6) |
-| Member 3 | Benchmark harness, event-log parsing, metrics and plots, dashboard, report assembly |
+| M1 — Abdul Moaiz (233507) | Baseline, parsing/cleaning, tests, correctness, Part 2 experiments 8.3–8.4 |
+| M2 — Abdullah Nadeem (233577) | Spark job, partitioning and skew experiments (8.2, 8.5), cluster setup, fault tolerance (8.6) |
+| M3 — Shah Abdullah (233585) | Benchmark harness, event-log parsing, metrics and plots, dashboard, report assembly |
 
 Every member must be able to explain the whole system. Contribution statement in Part 3 is backed by Git history.
 
