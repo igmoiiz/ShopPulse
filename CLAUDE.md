@@ -38,7 +38,7 @@ One-line pitch: *9 GB of shopping clicks → business answers in minutes instead
 |---|---|
 | Dataset ≥ 1 GB or ≥ 10M records, public or generated | Kaggle "eCommerce behavior data from multi category store", ~9 GB total CSV |
 | Sequential baseline for correctness and speedup | `baseline/` — pure Python, single core |
-| Shared-memory parallelism within a node (OpenMP, Pthreads, Java concurrency **or equivalent**) | Spark local mode `local[n]`: n JVM task threads sharing one machine's memory. **TODO(verify): confirm with instructor at Part 1 design review that this counts as "equivalent".** |
+| Shared-memory parallelism within a node (OpenMP, Pthreads, Java concurrency **or equivalent**) | Spark local mode `local[n]`: n JVM task threads sharing one machine's memory. **TODO(verify): confirm with instructor at Part 1 design review (by 7 Dec 2026) that this counts as "equivalent".** Fallback if not: the `threading` race/lock demo in §8.3 plus a `multiprocessing` version of the baseline. |
 | Distributed execution on ≥ 3 nodes (MPI, gRPC, sockets or **Apache Spark**) | Spark standalone cluster on 3 physical laptops |
 | Fault tolerance: worker stopped mid-run, job still finishes correctly | Spark task re-execution + lineage recomputation; demonstrated by killing a worker live |
 | Parallel output matches sequential output (exactly or justified tolerance) | **Exact**: integer counts, prices as integer cents, sorted CSV + `diff` |
@@ -207,7 +207,8 @@ All analyses operate on the **cleaned** dataset (§6.2). Every output column in 
 - Only rows with non-null `user_session`.
 - Per session: `events`, `views`, `first_ts`, `last_ts` (timestamps as integer seconds since epoch, parsed from the `YYYY-MM-DD HH:MM:SS` part; both implementations use the same UTC integer conversion).
 - `duration_s = last_ts - first_ts`.
-- **Bot session** = `views ≥ BOT_MIN_VIEWS` and `views ≥ BOT_VIEWS_PER_MIN * max(1, duration_s / 60)` — integer arithmetic only (thresholds in `config.py`; defaults `BOT_MIN_VIEWS = 300`, `BOT_VIEWS_PER_MIN = 30`, to be justified in Part 1).
+- **Bot session** = `views >= BOT_MIN_VIEWS` and `views * 60 >= BOT_VIEWS_PER_MIN * max(60, duration_s)` (thresholds in `config.py`; defaults `BOT_MIN_VIEWS = 300`, `BOT_VIEWS_PER_MIN = 30`, to be justified in Part 1).
+  - Meaning: "at least `BOT_VIEWS_PER_MIN` views per minute, counting sessions shorter than one minute as one minute", multiplied out so there is **no division**. (In Spark `/` returns a double, which could make Spark and the baseline disagree at the boundary.)
 - Columns: `user_session,user_id,events,views,duration_s`
   (`user_id` = the minimum `user_id` seen in the session, for determinism).
 
@@ -229,7 +230,7 @@ ShopPulse/
 ├── requirements.txt           # pinned versions (§9)
 ├── baseline/
 │   ├── __init__.py
-│   ├── parse.py               # row parsing/cleaning (stdlib csv + decimal)
+│   ├── parse.py               # line splitting, validation, cleaning (stdlib re + decimal)
 │   └── baseline.py            # sequential implementation of all analyses (§5)
 ├── jobs/
 │   ├── __init__.py
@@ -274,10 +275,17 @@ ShopPulse/
 
 ### 6.2 Parsing and cleaning (identical in both implementations)
 
-For each data row:
-1. If the column count ≠ 9 → malformed, skip.
-2. `price_cents = int(Decimal(price) * 100)` after checking `price` matches `^\d+(\.\d{1,2})?$`; otherwise malformed, skip.
-   - Spark: read `price` as **string**, validate with `rlike`, then `F.col("price").cast("decimal(12,2)") * 100` → `cast("long")`. Never multiply a float.
+**Reading lines (same in both).** The input is read as plain text lines and each line is split on `,` (no CSV quote handling). A line exactly equal to the header is skipped and not counted. Every other line counts towards `rows_read` (including blank lines).
+- Why: Spark's CSV reader silently pads short rows with nulls and drops extra columns, while Python's `csv` module does not, so malformed-row counts would differ. Splitting raw lines on `,` behaves identically in both. A quoted field containing a comma therefore gives more than 9 fields and is malformed in both.
+- Spark: `spark.read.text(path)` → `F.split("value", ",", -1)` → keep rows with `F.size(...) == 9`. Baseline: `line.rstrip("\n").split(",")`.
+- All validation patterns live in `config.py` and are used by both implementations (`[0-9]`, never `\d`, because Python's `\d` also matches non-ASCII digits).
+
+For each data row (a row failing any check is malformed: skipped and counted in `rows_malformed`):
+1. If the field count ≠ 9 → malformed.
+2. `price` must match `PRICE_RE` = `^[0-9]{1,10}([.][0-9]{1,2})?$`; then `price_cents = int(Decimal(price) * 100)`.
+   - Spark: validate with `rlike`, then `F.col("price").cast("decimal(12,2)") * 100` → `cast("long")`. Never multiply a float.
+   - `product_id` and `user_id` must match `ID_RE` = `^[0-9]{1,18}$` (fits in a 64-bit long) and are converted to integers.
+   - `event_time` must match `TIME_RE` = `^[0-9]{4}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]` and be a real calendar date (e.g. month 13 → malformed). Baseline: `time.strptime` raises `ValueError`. Spark: `F.try_to_timestamp` returns null (safe with ANSI mode on).
 3. `category_code` null/empty → `"unknown"`; `brand` null/empty → `"unknown"`.
 4. `event_type` kept as-is (lowercase); unknown types counted in funnel tables like any other.
 5. `date = event_time[0:10]`, `hour = event_time[11:13]`, `ts = epoch seconds of event_time[0:19]` interpreted as UTC.
@@ -285,14 +293,17 @@ For each data row:
    - Baseline: `calendar.timegm(time.strptime(s[:19], "%Y-%m-%d %H:%M:%S"))`.
 6. `user_session` null/empty → kept for non-session analyses; excluded from §5.5–5.6 and counted in `rows_no_session`.
 
-Spark reads CSV with an **explicit schema** (all string columns, header=True); never `inferSchema` (slow and nondeterministic types).
+Spark never uses `inferSchema` (slow, and types could differ from the baseline); every field starts as a string from the line split above.
 
 ### 6.3 Baseline (`baseline/baseline.py`)
 
-- Pure stdlib: `csv`, `decimal`, `collections.defaultdict`, `calendar`, `time`, `argparse`.
+- Pure stdlib: `re`, `decimal`, `calendar`, `time`, `json`, `argparse`, `pathlib`.
 - Single pass over the file, updating dictionaries for every analysis.
 - Session state: `dict[session] -> small list/tuple` of (`has_cart`, `has_purchase`, `events`, `views`, `first_ts`, `last_ts`, `min_user_id`) plus `dict[session] -> set(carted product_ids)`.
-- **Memory warning:** session dictionaries for one month can need several GB of RAM. Run the full baseline on the 32 GB machine. Report its peak memory (`/usr/bin/time -v`).
+- Bot thresholds can be overridden on the CLI (`--bot-min-views`, `--bot-views-per-min`) so `tiny.csv` can contain a bot session.
+- A `(date, hour)` row appears in `trends.csv` whenever any clean row has that key, even if all its counts are 0 (same as Spark `groupBy`).
+- Carted-product sets are only created for sessions that actually have a `cart` event, to save memory.
+- **Memory warning:** session dictionaries for one month can need several GB of RAM. Before the full run, measure peak memory on the 1% sample and a 10% subset and extrapolate; then run the full file on the 32 GB machine. Report its peak memory (`/usr/bin/time -v` on Linux). If it would not fit, run the baseline on the largest subset that fits and state this.
 - CLI: `python -m baseline.baseline --input data/2019-Oct.csv --out out/baseline/`
 - Prints total wall time and per-phase time (read/parse vs aggregation) for profiling.
 
@@ -327,7 +338,8 @@ Spark reads CSV with an **explicit schema** (all string columns, header=True); n
 ### 6.6 Output writer
 
 `write_sorted_csv(rows, header, path)`:
-- `rows` = list of tuples; sort by the key columns; integers formatted with `str(int)`; strings written as-is; `\n` line endings; header first; no index; UTF-8.
+- `rows` = list of tuples with the key columns first; sorted with Python's `sorted()` (keys are unique, so this sorts by key); integers formatted with `str(int)`; strings written as-is; fields joined with `,` (no quoting); `\n` line endings (file opened with `newline=""`); header first; UTF-8.
+- No quoting is needed: every string field came from splitting a line on `,`, so it can never contain `,` or a newline.
 - Baseline and Spark both call an equivalent function → identical bytes.
 
 ---
@@ -457,7 +469,7 @@ run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,sal
 | Target | Proposed |
 |---|---|
 | Single node, local[4] vs local[1] (4 physical cores) | ≥ 3.0× |
-| 3 nodes vs 1 node, strong scaling | ≥ 2.2× |
+| 3 nodes vs 1 node, strong scaling | ≥ 2.2× (re-check after measuring LAN bandwidth in Part 1; a Wi-Fi hotspot may make this optimistic — prefer a router on 5 GHz or Ethernet) |
 | Weak-scaling efficiency at 3 nodes | ≥ 75% |
 | Shuffle share of total time | ≤ 25% |
 | Salting: max/median task time ratio | reduced by ≥ 50% |
