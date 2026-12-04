@@ -1,0 +1,2 @@
+# Pinned versions (CLAUDE.md §9). Spark-related packages are added in build step 2.
+pytest==9.1.1

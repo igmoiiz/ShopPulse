@@ -290,7 +290,7 @@ For each data row (a row failing any check is malformed: skipped and counted in 
 4. `event_type` kept as-is (lowercase); unknown types counted in funnel tables like any other.
 5. `date = event_time[0:10]`, `hour = event_time[11:13]`, `ts = epoch seconds of event_time[0:19]` interpreted as UTC.
    - Spark: `F.unix_timestamp(F.substring("event_time", 1, 19), "yyyy-MM-dd HH:mm:ss")` with `spark.sql.session.timeZone=UTC`.
-   - Baseline: `calendar.timegm(time.strptime(s[:19], "%Y-%m-%d %H:%M:%S"))`.
+   - Baseline: `calendar.timegm(time.strptime(date, "%Y-%m-%d"))` (cached per date) + `hh*3600 + mm*60 + ss` — same result as parsing all 19 characters, but much faster.
 6. `user_session` null/empty → kept for non-session analyses; excluded from §5.5–5.6 and counted in `rows_no_session`.
 
 Spark never uses `inferSchema` (slow, and types could differ from the baseline); every field starts as a string from the line split above.

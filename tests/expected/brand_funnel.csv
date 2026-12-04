@@ -1,0 +1,13 @@
+brand,event_type,events,revenue_cents
+apple,cart,2,0
+apple,purchase,1,2000
+apple,view,2,0
+lenovo,view,5,0
+samsung,cart,3,0
+samsung,purchase,1,10050
+samsung,view,1,0
+sony,cart,1,0
+sony,purchase,2,799
+sony,remove_from_cart,1,0
+sony,view,1,0
+unknown,view,7,0

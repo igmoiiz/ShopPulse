@@ -1,16 +1,16 @@
 # --- Data (never commit; multi-GB) ---
-data/
-dataset/
+/data/
+/dataset/
 *.csv.gz
 *.zip
 *.fdmdownload
 
 # --- Run outputs and logs ---
-out/
-logs/
+/out/
+/logs/
 
 # --- Old idea notes kept locally only ---
-archive/
+/archive/
 
 # --- Python ---
 __pycache__/

@@ -1,0 +1,36 @@
+event_time,event_type,product_id,category_id,category_code,brand,price,user_id,user_session
+2019-10-01 10:00:00 UTC,view,100,1,electronics.smartphone,samsung,100.50,10,sa
+2019-10-01 10:01:00 UTC,cart,100,1,electronics.smartphone,samsung,100.50,10,sa
+2019-10-01 10:02:00 UTC,cart,200,2,,apple,20.00,10,sa
+2019-10-01 11:00:00 UTC,view,200,2,,apple,20.00,11,sb
+2019-10-01 11:00:00 UTC,view,200,2,,apple,20.00,11,sb
+2019-10-01 11:05:00 UTC,cart,200,2,,apple,20.00,11,sb
+2019-10-01 11:10:00 UTC,purchase,200,2,,apple,20.00,11,sb
+2019-10-01 11:11:00 UTC,purchase,600,6,electronics.audio,sony,7,11,sb
+2019-10-02 23:59:00 UTC,view,300,3,appliances.kitchen.washer,,5.00,13,sc
+2019-10-02 23:59:10 UTC,view,300,3,appliances.kitchen.washer,,5.00,12,sc
+2019-10-02 23:59:20 UTC,view,300,3,appliances.kitchen.washer,,5.00,13,sc
+2019-10-02 23:59:30 UTC,view,300,3,appliances.kitchen.washer,,5.00,13,sc
+2019-10-02 23:59:40 UTC,view,300,3,appliances.kitchen.washer,,5.00,13,sc
+2019-10-02 23:59:50 UTC,view,300,3,appliances.kitchen.washer,,5.00,13,sc
+2019-10-03 00:00:00 UTC,view,400,4,computers.notebook,lenovo,300.00,14,sd
+2019-10-03 00:02:30 UTC,view,400,4,computers.notebook,lenovo,300.00,14,sd
+2019-10-03 00:05:00 UTC,view,400,4,computers.notebook,lenovo,300.00,14,sd
+2019-10-03 00:07:30 UTC,view,400,4,computers.notebook,lenovo,300.00,14,sd
+2019-10-03 00:10:00 UTC,view,400,4,computers.notebook,lenovo,300.00,14,sd
+2019-10-03 12:00:00 UTC,purchase,100,1,electronics.smartphone,samsung,100.50,15,
+2019-10-03 12:30:00 UTC,view,500,5,electronics.audio,sony,0.99,16,
+2019-10-03 13:00:00 UTC,purchase,500,5,electronics.audio,sony,0.99,17,se
+2019-10-04 09:00:00 UTC,cart,100,1,electronics.smartphone,samsung,100.50,18,sf
+2019-10-04 09:00:30 UTC,cart,100,1,electronics.smartphone,samsung,100.50,18,sf
+2019-10-04 09:01:00 UTC,cart,500,5,electronics.audio,sony,0.99,18,sf
+2019-10-04 09:02:00 UTC,remove_from_cart,500,5,electronics.audio,sony,0.99,18,sf
+2019-10-05 08:00:00 UTC,view,700,7,,,2.5,19,sg
+2019-10-05 09:00:00 UTC,view,800,8,x,y,1.00,20
+
+2019-10-05 09:00:00 UTC,view,800,8,x,y,1.00,20,s1,extra
+2019-10-05 09:00:00 UTC,view,800,8,x,y,1.005,20,s1
+2019-10-05 09:00:00 UTC,view,800,8,x,y,abc,20,s1
+2019-13-45 09:00:00 UTC,view,800,8,x,y,1.00,20,s1
+2019-10-05 09:00:00 UTC,view,800,8,x,y,1.00,abc,s1
+2019-10-05 09:00:00 UTC,view,800,8,"a,b",y,1.00,20,s1
