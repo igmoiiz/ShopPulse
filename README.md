@@ -28,3 +28,12 @@ spark-submit --master "local[4]" jobs/shoppulse.py --input data/2019-Oct.csv --o
 ```
 
 Both print one JSON line with timings. On Windows set `PYSPARK_PYTHON` to the venv's `python.exe` before running Spark.
+
+### Checking baseline vs Spark
+
+```bash
+python scripts/make_sample.py --input data/2019-Oct.csv --out data/sample.csv   # first 1% of rows
+python scripts/compare.py out/baseline out/local4                              # prints IDENTICAL or the first differing line
+```
+
+`pytest` also runs `tests/test_equivalence.py` (baseline == Spark on `data/sample.csv`) when the sample exists.
