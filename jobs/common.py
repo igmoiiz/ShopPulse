@@ -42,14 +42,21 @@ def stage_metrics(spark):
     The application UI (port 4040 by default) serves the same numbers as the event logs.
     Returns seconds for times and bytes for shuffle volume.
     """
-    url = (f"{spark.sparkContext.uiWebUrl}/api/v1/applications/"
-           f"{spark.sparkContext.applicationId}/stages?status=complete")
-    with urllib.request.urlopen(url) as response:
-        stages = json.load(response)
+    base = f"{spark.sparkContext.uiWebUrl}/api/v1/applications/{spark.sparkContext.applicationId}"
+    stages = _get_json(f"{base}/stages?status=complete")
     total = {key: sum(stage.get(key, 0) for stage in stages) for key in (
         "executorRunTime", "shuffleFetchWaitTime", "shuffleWriteTime",
         "shuffleReadBytes", "shuffleWriteBytes")}
+
+    # Load balance: in the stage with the most task time, how much longer is the slowest
+    # task than the median task? 1.0 = perfectly even; large = skew (one task holds everyone up).
+    heaviest = max((s for s in stages if s["numTasks"] >= 2), key=lambda s: s["executorRunTime"])
+    summary = _get_json(f"{base}/stages/{heaviest['stageId']}/{heaviest['attemptId']}"
+                        f"/taskSummary?quantiles=0.5,1.0")
+    median_ms, max_ms = summary["executorRunTime"]
     return {
+        "task_skew": round(max_ms / max(median_ms, 1), 2),
+        "heaviest_stage_tasks": heaviest["numTasks"],
         "compute_s": round(total["executorRunTime"] / 1000, 3),          # milliseconds
         "shuffle_wait_s": round(total["shuffleFetchWaitTime"] / 1000, 3),  # milliseconds
         "shuffle_write_s": round(total["shuffleWriteTime"] / 1e9, 3),      # nanoseconds
@@ -106,6 +113,11 @@ def read_events(spark, paths):
         user_id.try_cast("long").alias("user_id"),
         field(8).alias("user_session"),
     )
+
+
+def _get_json(url):
+    with urllib.request.urlopen(url) as response:
+        return json.load(response)
 
 
 def collect_rows(df):
