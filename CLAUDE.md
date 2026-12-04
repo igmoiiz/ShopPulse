@@ -23,7 +23,7 @@
 
 **ShopPulse** turns a multi-GB log of online-shop customer events (view → cart → purchase) into business answers — conversion funnel, cart abandonment, sales trends, top sellers, viewed-but-never-bought products and bot sessions — using **Apache Spark on a 3-laptop cluster**. It keeps running correctly when one laptop is killed mid-job.
 
-One-line pitch: *9 GB of shopping clicks → business answers in minutes instead of hours, on 3 ordinary laptops, surviving the loss of one.*
+One-line pitch: *5.7 GB (42 M events) of shopping clicks → business answers in minutes instead of hours, on 3 ordinary laptops, surviving the loss of one.*
 
 ### 1.1 Course context
 
@@ -36,7 +36,7 @@ One-line pitch: *9 GB of shopping clicks → business answers in minutes instead
 
 | Constraint | ShopPulse |
 |---|---|
-| Dataset ≥ 1 GB or ≥ 10M records, public or generated | Kaggle "eCommerce behavior data from multi category store", ~9 GB total CSV |
+| Dataset ≥ 1 GB or ≥ 10M records, public or generated | Kaggle "eCommerce behavior data from multi category store": `2019-Oct.csv` = 5.67 GB, 42,448,764 events (primary) |
 | Sequential baseline for correctness and speedup | `baseline/` — pure Python, single core |
 | Shared-memory parallelism within a node (OpenMP, Pthreads, Java concurrency **or equivalent**) | Spark local mode `local[n]`: n JVM task threads sharing one machine's memory. **TODO(verify): confirm with instructor at Part 1 design review (by 7 Dec 2026) that this counts as "equivalent".** Fallback if not: the `threading` race/lock demo in §8.3 plus a `multiprocessing` version of the baseline. |
 | Distributed execution on ≥ 3 nodes (MPI, gRPC, sockets or **Apache Spark**) | Spark standalone cluster on 3 physical laptops |
@@ -52,8 +52,14 @@ One-line pitch: *9 GB of shopping clicks → business answers in minutes instead
 
 - **Kaggle:** "eCommerce behavior data from multi category store" (author: mkechinov)
   https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store
-- Total size ≈ 9 GB (per https://ydb-platform--ydb.viewer.diplodoc.com/en/analyst/datasets/ecommerce).
-- Monthly CSV files (e.g. `2019-Oct.csv`, `2019-Nov.csv`). **TODO(verify): exact file names, per-file sizes and row counts after download (`ls -lh`, `wc -l`).**
+- Downloaded Kaggle `archive.zip` (4.61 GB) contains two files (measured 2026-12-04 with `ls -l` and `wc -l`; data rows = lines − 1 header):
+
+  | File | Size | Data rows |
+  |---|---|---|
+  | `2019-Oct.csv` | 5,668,612,855 bytes (5.67 GB) | 42,448,764 |
+  | `2019-Nov.csv` | 9,006,762,395 bytes (9.01 GB) | 67,501,979 |
+
+- Both files: LF line endings, header identical to `config.HEADER`, `event_time` like `2019-10-01 00:00:00 UTC`.
 - **TODO(verify): licence** on the Kaggle page; quote it in the report.
 
 ### 2.2 Which files to use
@@ -512,7 +518,7 @@ Live progress during the demo is shown in the Spark UI (http://pc1:4040), not th
 
 ## 14. Demo Script (5–7 minutes)
 
-1. (30 s) Problem: 9 GB of events, single PC takes `<MEASURE>`.
+1. (30 s) Problem: 5.7 GB / 42 M events, single PC takes `<MEASURE>`.
 2. (60 s) Spark master UI: 3 workers alive; show hardware table.
 3. (90 s) Launch the cluster run; Spark UI shows stages and tasks across 3 machines.
 4. (60 s) Run `cluster/kill_worker.sh pc2` mid-stage; UI shows failed then retried tasks; job completes.
@@ -578,7 +584,7 @@ Every member must be able to explain the whole system. Contribution statement in
 
 | Question | Answer |
 |---|---|
-| What does ShopPulse do? | Analyses ~9 GB of online-shop events on a 3-laptop Spark cluster: funnel, trends, abandonment, top sellers, bots; survives a lost laptop; output identical to a sequential baseline. |
+| What does ShopPulse do? | Analyses 5.7 GB (42 M) of online-shop events on a 3-laptop Spark cluster: funnel, trends, abandonment, top sellers, bots; survives a lost laptop; output identical to a sequential baseline. |
 | Where is shared-memory parallelism? | Each executor runs several task threads in one JVM on one machine's cores; Part 2 uses `local[n]`. |
 | Where is distributed parallelism? | The driver splits work into tasks per partition and the master/workers run them on 3 machines; shuffles move data between them. |
 | Why partition by session? | Abandonment and bot detection need all events of a session together; hash partitioning on `user_session` guarantees that. Partitioning by time would split sessions at boundaries. |
