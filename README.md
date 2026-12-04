@@ -7,15 +7,24 @@ CS-426 Parallel and Distributed Computing — Complex Computing Problem.
 
 The full specification is in [CLAUDE.md](CLAUDE.md). Quick start instructions are added as each build step lands.
 
-## Quick start (build step 1: baseline)
+## Quick start
 
-Requires Python 3.12+ (tested on 3.14).
+Requires Python 3.12+ (tested on 3.14) and Java 17 or 21 (tested on Temurin 21).
 
 ```bash
-pip install -r requirements.txt
-python -m pytest                       # baseline vs hand-computed answers on tests/data/tiny.csv
-python -m baseline.baseline --input data/2019-Oct.csv --out out/baseline
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt     # Linux/macOS: .venv/bin/python
+.venv/Scripts/python -m pytest                              # baseline + Spark (local[2]) vs hand-computed answers
 ```
 
-The baseline prints one JSON line with timings. Use `--parse-only` to time reading and parsing alone.
-The dataset is not in Git; put the Kaggle CSV files in `data/`.
+Put the Kaggle CSV files in `data/` (not in Git), then:
+
+```bash
+# Sequential baseline (pure Python)
+python -m baseline.baseline --input data/2019-Oct.csv --out out/baseline
+
+# Spark job
+spark-submit --master "local[4]" jobs/shoppulse.py --input data/2019-Oct.csv --out out/local4 --run-id local4
+```
+
+Both print one JSON line with timings. On Windows set `PYSPARK_PYTHON` to the venv's `python.exe` before running Spark.
