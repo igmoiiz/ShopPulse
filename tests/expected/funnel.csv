@@ -1,0 +1,13 @@
+category_code,event_type,events,revenue_cents
+appliances.kitchen.washer,view,6,0
+computers.notebook,view,5,0
+electronics.audio,cart,1,0
+electronics.audio,purchase,2,799
+electronics.audio,remove_from_cart,1,0
+electronics.audio,view,1,0
+electronics.smartphone,cart,3,0
+electronics.smartphone,purchase,1,10050
+electronics.smartphone,view,1,0
+unknown,cart,2,0
+unknown,purchase,1,2000
+unknown,view,3,0

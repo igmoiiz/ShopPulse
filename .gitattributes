@@ -1,0 +1,2 @@
+# Force LF everywhere so outputs and expected CSVs compare byte-for-byte on Windows and Linux.
+* text=auto eol=lf
