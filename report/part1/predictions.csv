@@ -1,0 +1,14 @@
+scenario,nodes,cores,bandwidth_MBps,predicted_s,speedup,shuffle_share,weak_eff
+"single node, subset10",1,1,,89.497,1.0,,
+"single node, subset10",1,2,,65.121,1.374,,
+"single node, subset10",1,4,,37.565,2.382,,
+"single node, subset10",1,8,,37.565,2.382,,
+"cluster, full file, Wi-Fi hotspot (~100 Mb/s)",1,4,12.5,285.572,1.0,0.0,1.0
+"cluster, full file, Wi-Fi hotspot (~100 Mb/s)",2,8,12.5,223.563,1.277,0.339,0.668
+"cluster, full file, Wi-Fi hotspot (~100 Mb/s)",3,12,12.5,202.894,1.407,0.498,0.502
+"cluster, full file, 5 GHz router (~300 Mb/s)",1,4,37.5,285.572,1.0,0.0,1.0
+"cluster, full file, 5 GHz router (~300 Mb/s)",2,8,37.5,173.048,1.65,0.146,0.858
+"cluster, full file, 5 GHz router (~300 Mb/s)",3,12,37.5,135.54,2.107,0.248,0.752
+"cluster, full file, Gigabit Ethernet",1,4,110.0,285.572,1.0,0.0,1.0
+"cluster, full file, Gigabit Ethernet",2,8,110.0,156.401,1.826,0.055,0.947
+"cluster, full file, Gigabit Ethernet",3,12,110.0,113.344,2.52,0.101,0.899

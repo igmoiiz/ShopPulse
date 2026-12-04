@@ -1,0 +1,177 @@
+{
+ "summary": {
+  "baseline_subset_s": 46.098,
+  "baseline_parse_s": 28.283,
+  "baseline_pass_s": 45.457,
+  "baseline_write_s": 0.648,
+  "baseline_subset_peak_mb": 376.0,
+  "spark1_total_s": 89.497,
+  "spark1_compute_s": 79.488,
+  "spark1_read_clean_s": 38.647,
+  "spark1_analyses_s": 49.762,
+  "spark1_write_s": 0.227,
+  "spark1_shuffle_MB": 189.432365,
+  "spark2_total_s": 67.764,
+  "pilot_speedup_2": 1.320716014402928,
+  "serial_s": 10.009,
+  "f_profile": 0.11183615093243349,
+  "f_karp_flatt": 0.5143300892767353,
+  "k_task": 1.3866872987117551,
+  "spark2_compute_s": 110.225,
+  "t1_full_pred_s": 804.889,
+  "f_full": 0.012435255047590413,
+  "shuffle_full_MB": 1894.32365,
+  "baseline_full_s": 526.432,
+  "baseline_full_peak_mb": 3326.0,
+  "gustafson_3": 2.9751294899048193,
+  "amdahl_full_12": 10.5560597516033,
+  "runs": {
+   "baseline": 5,
+   "parse": 5,
+   "s1": 5,
+   "s2": 5,
+   "full": 1
+  }
+ },
+ "predictions": [
+  {
+   "scenario": "single node, subset10",
+   "nodes": 1,
+   "cores": 1,
+   "bandwidth_MBps": "",
+   "predicted_s": 89.497,
+   "speedup": 1.0,
+   "shuffle_share": "",
+   "weak_eff": ""
+  },
+  {
+   "scenario": "single node, subset10",
+   "nodes": 1,
+   "cores": 2,
+   "bandwidth_MBps": "",
+   "predicted_s": 65.1215,
+   "speedup": 1.3743080242316286,
+   "shuffle_share": "",
+   "weak_eff": ""
+  },
+  {
+   "scenario": "single node, subset10",
+   "nodes": 1,
+   "cores": 4,
+   "bandwidth_MBps": "",
+   "predicted_s": 37.56525,
+   "speedup": 2.382441218945701,
+   "shuffle_share": "",
+   "weak_eff": ""
+  },
+  {
+   "scenario": "single node, subset10",
+   "nodes": 1,
+   "cores": 8,
+   "bandwidth_MBps": "",
+   "predicted_s": 37.56525,
+   "speedup": 2.382441218945701,
+   "shuffle_share": "",
+   "weak_eff": ""
+  },
+  {
+   "scenario": "cluster, full file, Wi-Fi hotspot (~100 Mb/s)",
+   "nodes": 1,
+   "cores": 4,
+   "bandwidth_MBps": 12.5,
+   "predicted_s": 285.5715,
+   "speedup": 1.0,
+   "shuffle_share": 0.0,
+   "weak_eff": 1.0
+  },
+  {
+   "scenario": "cluster, full file, Wi-Fi hotspot (~100 Mb/s)",
+   "nodes": 2,
+   "cores": 8,
+   "bandwidth_MBps": 12.5,
+   "predicted_s": 223.563196,
+   "speedup": 1.2773636497842875,
+   "shuffle_share": 0.33893300577077096,
+   "weak_eff": 0.6684879476581853
+  },
+  {
+   "scenario": "cluster, full file, Wi-Fi hotspot (~100 Mb/s)",
+   "nodes": 3,
+   "cores": 12,
+   "bandwidth_MBps": 12.5,
+   "predicted_s": 202.89376133333332,
+   "speedup": 1.4074927593798006,
+   "shuffle_share": 0.4979482562831684,
+   "weak_eff": 0.5020517437168316
+  },
+  {
+   "scenario": "cluster, full file, 5 GHz router (~300 Mb/s)",
+   "nodes": 1,
+   "cores": 4,
+   "bandwidth_MBps": 37.5,
+   "predicted_s": 285.5715,
+   "speedup": 1.0,
+   "shuffle_share": 0.0,
+   "weak_eff": 1.0
+  },
+  {
+   "scenario": "cluster, full file, 5 GHz router (~300 Mb/s)",
+   "nodes": 2,
+   "cores": 8,
+   "bandwidth_MBps": 37.5,
+   "predicted_s": 173.0478986666667,
+   "speedup": 1.6502454071983952,
+   "shuffle_share": 0.14595755777028638,
+   "weak_eff": 0.8581448559199041
+  },
+  {
+   "scenario": "cluster, full file, 5 GHz router (~300 Mb/s)",
+   "nodes": 3,
+   "cores": 12,
+   "bandwidth_MBps": 37.5,
+   "predicted_s": 135.54003155555557,
+   "speedup": 2.106916286816335,
+   "shuffle_share": 0.24846434298700387,
+   "weak_eff": 0.751535657012996
+  },
+  {
+   "scenario": "cluster, full file, Gigabit Ethernet",
+   "nodes": 1,
+   "cores": 4,
+   "bandwidth_MBps": 110.0,
+   "predicted_s": 285.5715,
+   "speedup": 1.0,
+   "shuffle_share": 0.0,
+   "weak_eff": 1.0
+  },
+  {
+   "scenario": "cluster, full file, Gigabit Ethernet",
+   "nodes": 2,
+   "cores": 8,
+   "bandwidth_MBps": 110.0,
+   "predicted_s": 156.40081204545456,
+   "speedup": 1.8258952512152222,
+   "shuffle_share": 0.055054458687542294,
+   "weak_eff": 0.9466525485664954
+  },
+  {
+   "scenario": "cluster, full file, Gigabit Ethernet",
+   "nodes": 3,
+   "cores": 12,
+   "bandwidth_MBps": 110.0,
+   "predicted_s": 113.34391606060606,
+   "speedup": 2.5195132648081633,
+   "shuffle_share": 0.10129127167090757,
+   "weak_eff": 0.8987087283290923
+  }
+ ],
+ "assumed": {
+  "cores_per_node": 4,
+  "bandwidth_MBps": {
+   "Wi-Fi hotspot (~100 Mb/s)": 12.5,
+   "5 GHz router (~300 Mb/s)": 37.5,
+   "Gigabit Ethernet": 110.0
+  },
+  "scale_full": 10
+ }
+}

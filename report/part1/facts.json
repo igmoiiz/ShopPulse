@@ -1,0 +1,9 @@
+{
+ "_sources": "Measured by scripts on 2026-12-04: ls -l / wc -l (dataset), scripts/make_subsets.py, scripts/duplicate_rate.py, scripts/session_span.py, python -m cProfile -s tottime -m baseline.baseline on data/sample.csv. Targets chosen by the team from report/part1/predictions.csv (5 GHz router scenario), slightly below predicted values.",
+ "oct_gb": 5.67, "oct_rows": 42448764, "nov_gb": 9.01, "nov_rows": 67501979,
+ "subset_rows": 4244876,
+ "dup_rate": "0.062% in the first 424,488 rows",
+ "hotspots": "parse_line (4.5 s of a 9.1 s profiled run; about 0.9 s of it in the four regular-expression checks) and add_event (2.7 s, dictionary updates)",
+ "cross_hour_pct": "7.6%", "cross_date_pct": "0.31%", "sessions_subset": 922659,
+ "targets": {"single4": "2.2", "strong3": "1.9", "time3": "2.5", "weak3": "70", "shuffle": "30", "recovery": "30"}
+}
