@@ -2,6 +2,7 @@
 
 - `CCP_Part1_Design_Report.pdf` — the submission (inside `CCP_Part1_233507_233577_233585.zip`, which is git-ignored).
 - `CCP_Part1_Design_Report.docx` — editable copy.
+- `Viva_Understanding.pdf` / `.docx` — plain-language study guide for the viva (not submitted); built by `build_viva.js` from the same numbers.
 
 ## Regenerate
 ```bash
@@ -9,6 +10,7 @@ python report/part1/predict.py     # medians from results/timings.csv -> numbers
 python report/part1/diagrams.py    # fig_architecture.png, fig_dataflow.png
 npm install docx@9.5.1             # once, in any folder; report tooling only (not a project dependency)
 node report/part1/build_report.js .           # -> CCP_Part1_Design_Report.docx
+node report/part1/build_viva.js .             # -> Viva_Understanding.docx
 powershell -File report/part1/topdf.ps1 <abs .docx path> <abs .pdf path>   # PDF via Microsoft Word
 ```
 Every number in the report comes from `numbers.json` (computed from `results/timings.csv`) or `facts.json`
