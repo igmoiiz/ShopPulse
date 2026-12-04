@@ -1,0 +1,78 @@
+"""SparkSession builder, reading + cleaning (CLAUDE.md §6.2) and the CSV writer."""
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+import config
+# One shared writer guarantees the baseline and Spark write identical bytes.
+# It is plain Python and runs only on the driver, so Spark itself stays independent.
+from baseline.baseline import write_sorted_csv  # noqa: F401  (re-exported)
+
+
+def build_spark(app_name="ShopPulse", master=None, shuffle_partitions=48, aqe=False):
+    """Create the SparkSession with the settings of §6.5.
+
+    `master` is only set when given; under spark-submit the --master flag decides.
+    """
+    builder = (
+        SparkSession.builder.appName(app_name)
+        .config("spark.sql.session.timeZone", "UTC")  # deterministic time parsing
+        .config("spark.sql.adaptive.enabled", str(aqe).lower())  # off: controlled experiments
+        .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
+    )
+    if master:
+        builder = builder.master(master)
+    return builder.getOrCreate()
+
+
+def read_events(spark, paths):
+    """Read the input lines and return one row per line with a boolean `ok` column.
+
+    Rows with ok = true are clean, ok = false are malformed. Lines are split on ','
+    exactly like the baseline (no CSV quote handling), so both count the same rows.
+    """
+    lines = spark.read.text(paths).where(F.col("value") != config.HEADER)
+    f = F.split("value", ",", -1)
+
+    def field(i):
+        # F.get returns null instead of failing when the line has too few fields.
+        return F.get(f, i)
+
+    event_time, price = field(0), field(6)
+    product_id, user_id = field(2), field(7)
+    # try_to_timestamp gives null for impossible dates such as month 13.
+    timestamp = F.try_to_timestamp(F.substring(event_time, 1, 19), F.lit("yyyy-MM-dd HH:mm:ss"))
+
+    ok = (
+        (F.size(f) == config.NUM_FIELDS)
+        & price.rlike(config.PRICE_RE)
+        & product_id.rlike(config.ID_RE)
+        & user_id.rlike(config.ID_RE)
+        & event_time.rlike(config.TIME_RE)
+        & timestamp.isNotNull()
+    )
+    # rlike on a null field gives null, so turn "unknown" into false.
+    ok = F.coalesce(ok, F.lit(False))
+
+    def or_unknown(column):
+        return F.when(column == "", F.lit(config.UNKNOWN)).otherwise(column)
+
+    # try_cast: malformed rows give null instead of an error; they are filtered out anyway.
+    return lines.select(
+        ok.alias("ok"),
+        F.substring(event_time, 1, 10).alias("date"),
+        F.substring(event_time, 12, 2).alias("hour"),
+        F.unix_seconds(timestamp).alias("ts"),
+        field(1).alias("event_type"),
+        product_id.try_cast("long").alias("product_id"),
+        or_unknown(field(4)).alias("category_code"),
+        or_unknown(field(5)).alias("brand"),
+        # Decimal, never float, so cents are exact.
+        (price.try_cast("decimal(12,2)") * 100).cast("long").alias("price_cents"),
+        user_id.try_cast("long").alias("user_id"),
+        field(8).alias("user_session"),
+    )
+
+
+def collect_rows(df):
+    """Collect a small result DataFrame to the driver as a list of plain tuples."""
+    return [tuple(row) for row in df.collect()]
