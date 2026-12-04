@@ -1,41 +1,37 @@
-"""Write the header plus the first FRACTION of data rows of a CSV file (CLAUDE.md §2.2).
+"""Write the header plus every N-th data row of a CSV file (CLAUDE.md §2.2).
 
-Lines are copied as raw bytes, so the sample is an exact prefix of the original file.
+Taking every 100th row (1%) spreads the sample over the whole month, so hourly and
+daily patterns are represented. (A first-1% prefix covers only ~10 hours of 1 October.)
+Lines are copied as raw bytes, unchanged.
 
 Usage:
-    python scripts/make_sample.py --input data/2019-Oct.csv --out data/sample.csv --fraction 0.01
+    python scripts/make_sample.py --input data/2019-Oct.csv --out data/sample.csv --every 100
 """
 import argparse
 
 
-def count_data_rows(path):
-    """Number of lines after the header."""
-    with open(path, "rb") as f:
-        return sum(1 for _ in f) - 1
-
-
-def write_prefix(src_path, dst_path, rows):
-    """Copy the header line and the next `rows` lines."""
+def write_every_nth(src_path, dst_path, every):
+    """Copy the header and data rows 0, every, 2*every, ...; return (kept, total) row counts."""
+    kept = total = 0
     with open(src_path, "rb") as src, open(dst_path, "wb") as dst:
         dst.write(src.readline())  # header
-        for _ in range(rows):
-            line = src.readline()
-            if not line:
-                break
-            dst.write(line)
+        for line in src:
+            if total % every == 0:
+                dst.write(line)
+                kept += 1
+            total += 1
+    return kept, total
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Make a row-prefix sample of an event CSV")
+    parser = argparse.ArgumentParser(description="Make an every-N-th-row sample of an event CSV")
     parser.add_argument("--input", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--fraction", type=float, default=0.01, help="share of data rows to keep")
+    parser.add_argument("--every", type=int, default=100, help="keep one data row in this many")
     args = parser.parse_args()
 
-    total = count_data_rows(args.input)
-    rows = int(total * args.fraction)
-    write_prefix(args.input, args.out, rows)
-    print(f"{args.out}: first {rows} of {total} data rows ({args.fraction:.2%})")
+    kept, total = write_every_nth(args.input, args.out, args.every)
+    print(f"{args.out}: kept {kept} of {total} data rows (every {args.every}th)")
 
 
 if __name__ == "__main__":

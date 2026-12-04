@@ -172,11 +172,14 @@ def run(input_paths, out_dir, bot_min_views=config.BOT_MIN_VIEWS,
         write_outputs(state, out_dir, bot_min_views, bot_views_per_min)
     end = time.perf_counter()
 
+    # Names follow results/timings.csv (§10.5). The baseline reads, parses and aggregates in
+    # one pass, so that pass is reported as analyses_s; a --parse-only run reports it as
+    # read_clean_s. Aggregation time ≈ analyses_s (full run) − read_clean_s (parse-only run).
+    pass_key = "read_clean_s" if parse_only else "analyses_s"
     return {
-        "impl": "baseline",
-        "parse_only": parse_only,
+        "impl": "baseline-parse" if parse_only else "baseline",
         "rows_read": state["rows_read"],
-        "read_and_aggregate_s": round(after_read - start, 3),
+        pass_key: round(after_read - start, 3),
         "write_s": round(end - after_read, 3),
         "total_s": round(end - start, 3),
     }

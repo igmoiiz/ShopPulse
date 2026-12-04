@@ -71,14 +71,19 @@ def run(spark, input_paths, out_dir, run_id="dev", partitions=48, strategy="hash
     # 3. Each analysis: run on the cluster, collect the small result, sort and write on the driver.
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    write_s = 0.0  # serial driver-side sort + write time (part of Amdahl's serial fraction)
     for name, make_df in results.items():
         t0 = time.perf_counter()
         rows = collect_rows(make_df())
+        t1 = time.perf_counter()
         write_sorted_csv(rows, HEADERS[name], out / f"{name}.csv")
-        timings[f"{name}_s"] = round(time.perf_counter() - t0, 3)
+        t2 = time.perf_counter()
+        timings[f"{name}_s"] = round(t2 - t0, 3)
+        write_s += t2 - t1
 
     end = time.perf_counter()
-    timings["analyses_s"] = round(end - after_read, 3)
+    timings["analyses_s"] = round(end - after_read - write_s, 3)
+    timings["write_s"] = round(write_s, 3)
     timings["total_s"] = round(end - start, 3)
 
     for df in (session_totals, session_events, events):
