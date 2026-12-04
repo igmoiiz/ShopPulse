@@ -1,3 +1,4 @@
 # Pinned versions (CLAUDE.md §9). Spark job needs Java 17 or 21 (tested: Temurin 21).
 pyspark==4.3.0
 pytest==9.1.1
+matplotlib==3.11.1

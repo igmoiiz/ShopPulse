@@ -12,6 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import config
+from baseline.memory import peak_memory_mb
 from baseline.parse import parse_line
 
 # Positions in the per-session list (a list uses far less memory than a dict per session).
@@ -182,6 +183,7 @@ def run(input_paths, out_dir, bot_min_views=config.BOT_MIN_VIEWS,
         pass_key: round(after_read - start, 3),
         "write_s": round(end - after_read, 3),
         "total_s": round(end - start, 3),
+        "peak_mem_mb": peak_memory_mb(),
     }
 
 

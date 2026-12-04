@@ -16,7 +16,7 @@ from pyspark.sql import functions as F  # noqa: E402
 
 import config  # noqa: E402
 from jobs import analyses  # noqa: E402
-from jobs.common import build_spark, collect_rows, read_events, write_sorted_csv  # noqa: E402
+from jobs.common import build_spark, collect_rows, read_events, stage_metrics, write_sorted_csv  # noqa: E402
 
 HEADERS = {
     "funnel": ["category_code", "event_type", "events", "revenue_cents"],
@@ -43,7 +43,8 @@ def split_sessions(clean, strategy, partitions):
 def run(spark, input_paths, out_dir, run_id="dev", partitions=48, strategy="hash",
         bot_min_views=config.BOT_MIN_VIEWS, bot_views_per_min=config.BOT_VIEWS_PER_MIN):
     """Run every analysis, write the result CSVs and return a dict of timings."""
-    timings = {"run_id": run_id, "impl": "spark", "strategy": strategy, "partitions": partitions}
+    timings = {"run_id": run_id, "impl": "spark", "strategy": strategy, "partitions": partitions,
+               "app_id": spark.sparkContext.applicationId}  # names the event log file in logs/
     start = time.perf_counter()
 
     # 1. Read and clean; cache because every analysis reuses it.
@@ -85,6 +86,7 @@ def run(spark, input_paths, out_dir, run_id="dev", partitions=48, strategy="hash
     timings["analyses_s"] = round(end - after_read - write_s, 3)
     timings["write_s"] = round(write_s, 3)
     timings["total_s"] = round(end - start, 3)
+    timings.update(stage_metrics(spark))  # compute vs shuffle, summed over all stages
 
     for df in (session_totals, session_events, events):
         df.unpersist()
@@ -99,11 +101,12 @@ def main():
     parser.add_argument("--partitions", type=int, default=48, help="shuffle partitions")
     parser.add_argument("--session-partitioning", choices=["hash", "none", "range"], default="hash")
     parser.add_argument("--aqe", action="store_true", help="enable Adaptive Query Execution")
+    parser.add_argument("--event-log", action="store_true", help="write Spark event logs to logs/")
     parser.add_argument("--bot-min-views", type=int, default=config.BOT_MIN_VIEWS)
     parser.add_argument("--bot-views-per-min", type=int, default=config.BOT_VIEWS_PER_MIN)
     args = parser.parse_args()
 
-    spark = build_spark(shuffle_partitions=args.partitions, aqe=args.aqe)
+    spark = build_spark(shuffle_partitions=args.partitions, aqe=args.aqe, event_log=args.event_log)
     timings = run(spark, args.input, args.out, args.run_id, args.partitions,
                   args.session_partitioning, args.bot_min_views, args.bot_views_per_min)
     timings["master"] = spark.sparkContext.master

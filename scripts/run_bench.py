@@ -1,6 +1,6 @@
 """Run one configuration several times and append the timings to results/timings.csv (§10).
 
-One untimed warm-up run first (OS page cache + JVM warm-up), then --repeats timed runs.
+--warmup untimed runs first (default 1: OS page cache + JVM warm-up), then --repeats timed runs.
 Each run prints one JSON line; its fields are copied into the matching CSV columns.
 
 Usage:
@@ -23,7 +23,7 @@ TIMINGS = ROOT / "results" / "timings.csv"
 COLUMNS = (
     "run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,salt,aqe,"
     "dataset,rows,repeat,total_s,read_clean_s,analyses_s,write_s,compute_s,shuffle_wait_s,"
-    "shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok"
+    "shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok,peak_mem_mb,app_id"
 ).split(",")
 
 
@@ -34,7 +34,8 @@ def build_command(args, out_dir):
         return cmd + (["--parse-only"] if args.impl == "baseline-parse" else [])
 
     spark_submit = shutil.which("spark-submit", path=str(Path(sys.executable).parent))
-    cmd = [spark_submit, "--master", args.master, str(ROOT / "jobs" / "shoppulse.py"),
+    cmd = [spark_submit, "--master", args.master, "--driver-memory", args.driver_memory,
+           str(ROOT / "jobs" / "shoppulse.py"),
            "--input", *args.input, "--out", str(out_dir),
            "--partitions", str(args.partitions), "--session-partitioning", args.strategy]
     return cmd + (["--aqe"] if args.aqe else [])
@@ -68,8 +69,10 @@ def main():
     parser.add_argument("--partitions", type=int, default=48)
     parser.add_argument("--strategy", choices=["hash", "none", "range"], default="hash")
     parser.add_argument("--aqe", action="store_true")
+    parser.add_argument("--driver-memory", default="4g", help="Spark driver JVM heap (local mode: all memory)")
     parser.add_argument("--part", type=int, default=1, help="course part (1, 2 or 3)")
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--warmup", type=int, default=1, help="untimed runs first (0 for very long runs)")
     args = parser.parse_args()
 
     is_spark = args.impl == "spark"
@@ -77,7 +80,8 @@ def main():
     out_dir = ROOT / "out" / "bench" / run_id
     cores = cores_of(args)
 
-    run_once(args, out_dir)  # warm-up, not recorded
+    for _ in range(args.warmup):
+        run_once(args, out_dir)  # warm-up, not recorded
     rows = []
     for repeat in range(1, args.repeats + 1):
         timing = run_once(args, out_dir)
