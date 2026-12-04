@@ -66,7 +66,7 @@ One-line pitch: *5.7 GB (42 M events) of shopping clicks → business answers in
 
 - **Primary dataset:** one month file (e.g. `2019-Oct.csv`), provided it is ≥ 1 GB (expected). Keeps baseline runtime and memory manageable.
 - **Weak-scaling datasets:** row-prefix subsets created by `scripts/make_subsets.py` (§10.3).
-- **Dev sample:** first 1% of rows → `data/sample.csv` for development and profiling.
+- **Dev sample:** every 100th row (1%) of `2019-Oct.csv` → `data/sample.csv` for development and profiling. Every-N-th (not a prefix) so the sample covers the whole month; a 1% prefix covers only ~10 hours of 1 October. Side effect: sessions are thinned to ~1% of their events, so the sample cannot be used to calibrate per-session rules (bot thresholds) — use the full file for that.
 
 ### 2.3 Schema
 
@@ -250,7 +250,7 @@ ShopPulse/
 │       └── partitioning.py    # partitioning strategies (§8.2)
 ├── scripts/
 │   ├── download_data.md       # how to get the Kaggle files
-│   ├── make_sample.py         # first 1% → data/sample.csv
+│   ├── make_sample.py         # every 100th row → data/sample.csv
 │   ├── make_subsets.py        # weak-scaling subsets
 │   ├── compare.py             # byte-compare baseline vs Spark output dirs (§7.3)
 │   ├── run_bench.py           # repeated runs → results/timings.csv (§10)

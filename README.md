@@ -32,8 +32,17 @@ Both print one JSON line with timings. On Windows set `PYSPARK_PYTHON` to the ve
 ### Checking baseline vs Spark
 
 ```bash
-python scripts/make_sample.py --input data/2019-Oct.csv --out data/sample.csv   # first 1% of rows
+python scripts/make_sample.py --input data/2019-Oct.csv --out data/sample.csv   # every 100th row (1%)
 python scripts/compare.py out/baseline out/local4                              # prints IDENTICAL or the first differing line
 ```
 
 `pytest` also runs `tests/test_equivalence.py` (baseline == Spark on `data/sample.csv`) when the sample exists.
+
+### Benchmarking
+
+```bash
+python scripts/run_bench.py --impl baseline --input data/sample.csv --dataset sample
+python scripts/run_bench.py --impl spark --master "local[4]" --input data/sample.csv --dataset sample
+```
+
+Each call does 1 warm-up + 5 timed runs and appends them to `results/timings.csv`. Part 1 profiling results: [results/part1_profiling.md](results/part1_profiling.md).

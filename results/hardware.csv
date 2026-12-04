@@ -1,0 +1,2 @@
+node,role,cpu,physical_cores,threads,ram_gb,data_disk,os,power_plan,recorded
+dev-pc,Part 1 profiling (32 GB machine),Intel Xeon E3-1270 v3 @ 3.50GHz,4,8,31.8,TOSHIBA DT01ACA050 SATA HDD,Windows 10 Pro 10.0.19045,High performance (desktop; mains power),2026-12-04
