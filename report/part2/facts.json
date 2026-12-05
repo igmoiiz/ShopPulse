@@ -1,0 +1,5 @@
+{
+  "_sources": "tests_passed: pytest -q; equivalence: tests/test_equivalence.py on data/sample.csv",
+  "tests_passed": 59,
+  "equivalence": "IDENTICAL"
+}
