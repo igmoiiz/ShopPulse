@@ -36,6 +36,13 @@ def build_spark(app_name="ShopPulse", master=None, shuffle_partitions=48, aqe=Fa
     return builder.getOrCreate()
 
 
+def skew_of(base, stage):
+    """Slowest task time / median task time in one stage. 1.0 = perfectly even; large = skew."""
+    summary = _get_json(f"{base}/stages/{stage['stageId']}/{stage['attemptId']}/taskSummary?quantiles=0.5,1.0")
+    median_ms, max_ms = summary["executorRunTime"]
+    return round(max_ms / max(median_ms, 1), 2)
+
+
 def stage_metrics(spark):
     """Sum task metrics over all completed stages, read from Spark's REST API (§10.4).
 
@@ -50,12 +57,15 @@ def stage_metrics(spark):
 
     # Load balance: in the stage with the most task time, how much longer is the slowest
     # task than the median task? 1.0 = perfectly even; large = skew (one task holds everyone up).
-    heaviest = max((s for s in stages if s["numTasks"] >= 2), key=lambda s: s["executorRunTime"])
-    summary = _get_json(f"{base}/stages/{heaviest['stageId']}/{heaviest['attemptId']}"
-                        f"/taskSummary?quantiles=0.5,1.0")
-    median_ms, max_ms = summary["executorRunTime"]
+    multi = [s for s in stages if s["numTasks"] >= 2]
+    heaviest = max(multi, key=lambda s: s["executorRunTime"])
+    # Key skew shows up after a shuffle (all rows of one key land in one task), so also measure
+    # the stage that reads the most shuffle data. The heaviest stage is often the file read,
+    # whose tasks are even-sized file splits and therefore hide key skew.
+    shuffled = max(multi, key=lambda s: s["shuffleReadBytes"])
     return {
-        "task_skew": round(max_ms / max(median_ms, 1), 2),
+        "task_skew": skew_of(base, heaviest),
+        "shuffle_skew": skew_of(base, shuffled) if shuffled["shuffleReadBytes"] > 0 else "",
         "heaviest_stage_tasks": heaviest["numTasks"],
         "compute_s": round(total["executorRunTime"] / 1000, 3),          # milliseconds
         "shuffle_wait_s": round(total["shuffleFetchWaitTime"] / 1000, 3),  # milliseconds

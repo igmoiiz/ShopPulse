@@ -1,0 +1,1 @@
+{"spark": {"driver_variable": 0, "accumulator": 7448, "dataframe_count": 7448}, "threads": {"threads": 4, "expected": 80000, "without_lock": 20000, "with_lock": 80000, "lost_updates": 60000, "without_lock_s": 0.072, "with_lock_s": 0.474}}

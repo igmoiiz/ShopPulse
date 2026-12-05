@@ -32,7 +32,7 @@ SUMMARY = ROOT / "results" / "part2_summary.csv"
 PLOTS = ROOT / "results" / "plots"
 # The columns that identify one configuration; runs with equal values are repeats.
 CONFIG = ["part", "impl", "experiment", "master", "strategy", "partitions", "salt", "aqe", "dataset"]
-MEDIANS = ["total_s", "compute_s", "shuffle_wait_s", "shuffle_bytes", "task_skew"]
+MEDIANS = ["total_s", "compute_s", "shuffle_wait_s", "shuffle_bytes", "task_skew", "shuffle_skew"]
 
 
 def threads(master):
@@ -117,8 +117,8 @@ def plot_skew(summary):
     fig, (left, right) = plt.subplots(1, 2, figsize=(9, 3.6))
     left.bar(labels, [s["total_s"] for s in runs])
     left.set(ylabel="median run time (s)")
-    right.bar(labels, [s["task_skew"] or 0 for s in runs], color="tab:orange")
-    right.set(ylabel="max / median task time")
+    right.bar(labels, [s["shuffle_skew"] or 0 for s in runs], color="tab:orange")
+    right.set(ylabel="max / median task time (join stage)")
     save(fig, "fig_skew.png")
 
 

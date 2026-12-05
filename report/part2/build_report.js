@@ -135,17 +135,22 @@ body.push(P(`Both implementations split raw lines on commas, use the same valida
 
 // 3. Thread scaling
 const tRow = (p) => THREADS.find((r) => r.threads === String(p));
+const mainRun = (p) => find({ part: "2", experiment: "main", master: `local[${p}]`, dataset: "subset10" });
+const taskSum = (p) => (mainRun(p) ? Number(mainRun(p).compute_s) : NaN);  // summed task time over all tasks
+const inflation = (p) => taskSum(p) / taskSum(1);  // how much longer the same tasks take when p run at once
+const serialFraction = mainRun(1) ? (mainRun(1).total_s - mainRun(1).compute_s) / mainRun(1).total_s : NaN;
 body.push(H1("3. Multi-threaded Implementation: Thread Scaling"));
 body.push(...table([
-  ["Threads", "Median time (s)", "Speedup vs local[1]", "Speedup vs baseline", "Efficiency", "Karp–Flatt e", "Task skew"],
+  ["Threads", "Median time (s)", "Speedup vs local[1]", "Speedup vs baseline", "Efficiency", "Karp–Flatt e", "Summed task time (s)"],
   ...[1, 2, 4, 8].map((p) => {
     const r = tRow(p);
     return [`local[${p}]`, get(r, "total_s"), get(r, "speedup_vs_local1", 2), get(r, "speedup_vs_baseline", 2),
-      get(r, "efficiency", 2), p === 1 ? "—" : get(r, "karp_flatt", 2), get(r, "task_skew", 2)];
+      get(r, "efficiency", 2), p === 1 ? "—" : get(r, "karp_flatt", 2), get(mainRun(p), "compute_s")];
   }),
-], [12, 15, 15, 15, 13, 14, 16], "Table 1. Thread scaling, 10% subset (median of 5). Task skew = max ÷ median task time in the heaviest stage."));
-body.push(...figure("fig_threads.png", 6.0, "Figure 1. Speedup and efficiency vs task threads, with ideal and Amdahl curves."));
-body.push(P(`Target T1 (local[4] ≥ 2.2× local[1]): measured ${get(tRow(4), "speedup_vs_local1", 2)}×. <ANALYSIS: where scaling stops — 4 physical cores vs 8 hyper-threads, serial driver work (collect, sort, write), disk bandwidth of the HDD, Karp–Flatt trend.>`));
+], [12, 14, 15, 15, 13, 13, 18], `Table 1. Thread scaling, 10% subset (median of 5). Baseline (single-core Python) on the same data: ${num(F.baseline_subset_s)} s.`));
+body.push(...figure("fig_threads.png", 6.0, `Figure 1. Speedup and efficiency vs task threads; Amdahl curve uses the serial fraction f = ${num(serialFraction, 2)} measured at local[1].`));
+body.push(P(`**Target T1** (local[4] ≥ 2.2× local[1]) is **met: ${get(tRow(4), "speedup_vs_local1", 2)}×** (Part 1 prediction: 2.38×). Spark on one thread is slower than the plain Python baseline (speedup ${get(tRow(1), "speedup_vs_baseline", 2)}×: JVM start-up, query planning and the shuffle to disk are overhead the baseline does not have); it overtakes the baseline from local[4] on and reaches ${get(tRow(8), "speedup_vs_baseline", 2)}× at local[8].`));
+body.push(P(`**Why scaling flattens.** Amdahl's law with the measured serial fraction (f = ${num(serialFraction, 2)}: driver set-up, collect, sort and write) predicts more speedup than we measured, so serial work is not the main limit. The last column shows the real cause: the **same tasks take longer when more run at the same time**. Summed task time grows by ${num(inflation(2), 2)}× at 2 threads, ${num(inflation(4), 2)}× at 4 and ${num(inflation(8), 2)}× at 8: the threads compete for memory bandwidth, the shared L3 cache and the single SATA hard disk. Beyond 4 threads the extra "cores" are hyper-threads that share the execution units of the 4 physical cores, so local[8] adds only ${num(tRow(8) && tRow(4) ? tRow(4).total_s / tRow(8).total_s : undefined, 2)}× over local[4]. The Karp–Flatt serial fraction rises with p (${get(tRow(2), "karp_flatt", 2)} → ${get(tRow(4), "karp_flatt", 2)} → ${get(tRow(8), "karp_flatt", 2)}), which means growing overhead rather than a fixed serial part.`));
 
 // 4. Synchronisation
 body.push(H1("4. Synchronisation: Shared-State Bug and Fix"));
@@ -153,20 +158,28 @@ body.push(P(`**Bug:** counting purchases by adding to a Python variable on the d
 body.push(P(`The same lost-update race with Python threads: ${THR.threads ?? MISSING} threads each add ${THR.expected ? THR.expected / THR.threads : MISSING} to a shared counter. Without a lock the result was ${THR.without_lock ?? MISSING} of ${THR.expected ?? MISSING} (read–modify–write interleaving loses updates); with threading.Lock it was ${THR.with_lock ?? MISSING}.`));
 
 // 5. Load balancing
-const strat = (s) => find({ part: "2", master: "local[4]", strategy: s, partitions: "48", dataset: "subset10", aqe: "0" });
+const strat = (st) => find({ part: "2", experiment: st === "hash" ? "main" : "partitioning", master: "local[4]", strategy: st, partitions: "48", dataset: "subset10" });
+const sweep = SUMMARY.filter((r) => r.part === "2" && r.strategy === "hash" && r.master === "local[4]" && r.dataset === "subset10"
+  && (r.experiment === "partitioning" || r.experiment === "main")).sort((a, b) => a.total_s - b.total_s);
+const best = sweep[0], worst = sweep[sweep.length - 1];
 const skew = (k, aqe = "0") => find({ part: "2", experiment: "skew", salt: String(k), aqe });
 const udf = (v, p) => find({ part: "2", experiment: "udf", strategy: v, master: `local[${p}]` });
+const MB = (row) => (row && row.shuffle_bytes !== "" ? num(row.shuffle_bytes / 1e6, 0) : MISSING);
+const skewCut = skew(1) && skew(16) && skew(1).shuffle_skew && skew(16).shuffle_skew
+  ? 100 * (1 - skew(16).shuffle_skew / skew(1).shuffle_skew) : undefined;
+const udfRatio = (p) => (udf("udf", p) && udf("builtin", p) ? udf("udf", p).total_s / udf("builtin", p).total_s : undefined);
 body.push(H1("5. Load Balancing: Partitioning, Skew and UDFs"));
-body.push(P(`**Session partitioning** (local[4], 48 partitions): implicit groupBy shuffle (none) ${get(strat("none"), "total_s")} s, hash on user_session ${get(strat("hash"), "total_s")} s, range ${get(strat("range"), "total_s")} s. <ANALYSIS: why hash wins or not; best spark.sql.shuffle.partitions from the sweep — too few partitions leave cores idle and give big tasks, too many add per-task overhead.>`));
+body.push(P(`**Session partitioning** (local[4], 48 partitions): no explicit partitioning (each session analysis does its own groupBy shuffle) ${get(strat("none"), "total_s")} s, **hash on user_session ${get(strat("hash"), "total_s")} s**, range ${get(strat("range"), "total_s")} s. Hash moves more bytes (${MB(strat("hash"))} MB vs ${MB(strat("none"))} MB, because whole rows are shuffled while groupBy first combines rows inside each task) but shuffles once, caches the result and reuses it for both session analyses, so it is still the fastest. Range partitioning needs an extra sampling job to choose the boundaries and was the slowest.`));
+body.push(P(`**Number of partitions:** fastest ${best ? best.partitions : MISSING} (${get(best, "total_s")} s), slowest ${worst ? worst.partitions : MISSING} (${get(worst, "total_s")} s). On one 4-core node with 4.2 M rows, every extra task adds scheduling work and every map task writes one shuffle block per partition, so fewer, larger partitions win; 200 was slower than 400 in all five runs, which we cannot yet explain. For Part 3 we keep 48: the full file is 10× larger and the cluster has 3× the cores, so 4–8 partitions would give too few tasks to balance three machines, and a task retried after a worker failure would be very large.`));
 body.push(...figure("fig_partitioning.png", 6.0, "Figure 2. Session partitioning strategies and partition-count sweep (local[4], median of 5)."));
 body.push(...table([
-  ["Salt K", "AQE", "Median time (s)", "Max ÷ median task time"],
+  ["Salt K", "AQE", "Median time (s)", "Max ÷ median task time, join stage", "Shuffle written (MB)"],
   ...[[1, "0"], [4, "0"], [16, "0"], [1, "1"]].map(([k, a]) =>
-    [String(k), a === "1" ? "on" : "off", get(skew(k, a), "total_s"), get(skew(k, a), "task_skew", 2)]),
-], [20, 20, 30, 30], "Table 2. Skewed category join before/after salting (local[4], 10% subset). Output identical for every K."));
-body.push(P(`**Skew:** the join of events with per-category totals sends every event of a category to one task; "unknown" is 31.2% and "electronics.smartphone" 28.3% of the subset's rows. Target T6 (max/median task time reduced by ≥ 50%): <ANALYSIS: compare K=1 with K=16; compare with AQE's automatic skew-join split.>`));
-body.push(P(`**Python UDF vs built-in functions** (1% sample): at local[1] built-in ${get(udf("builtin", 1), "total_s")} s vs UDF ${get(udf("udf", 1), "total_s")} s; at local[8] ${get(udf("builtin", 8), "total_s")} s vs ${get(udf("udf", 8), "total_s")} s. Each UDF row is serialised from the JVM to a Python worker process and back; built-ins run inside the JVM and are optimised by Catalyst. <ANALYSIS>`));
-body.push(...figure("fig_udf.png", 3.6, "Figure 3. Python UDFs vs built-in functions vs task threads."));
+    [String(k), a === "1" ? "on" : "off", get(skew(k, a), "total_s"), get(skew(k, a), "shuffle_skew", 2), MB(skew(k, a))]),
+], [12, 12, 22, 32, 22], "Table 2. Skewed category join before/after salting (local[4], 10% subset). Output identical for every K."));
+body.push(P(`**Skew:** the join of events with per-category totals sends every event of a category to one task; "unknown" is 31.2% and "electronics.smartphone" 28.3% of the subset's rows, so one join task does far more work than the others. Salting with K = 16 spreads each category over 16 tasks: the slowest-to-median task ratio of the join stage falls from ${get(skew(1), "shuffle_skew", 1)}× to ${get(skew(16), "shuffle_skew", 1)}× (**${num(skewCut, 0)}% lower; target T6 ≥ 50%**). Total run time does not improve on this machine, because the join is a small part of the job and salting copies the category table K times (more shuffle bytes); with only 4 cores one long task is hidden behind the others. AQE (adaptive query execution) on the unsalted join was the fastest variant (${get(skew(1, "1"), "total_s")} s, ratio ${get(skew(1, "1"), "shuffle_skew", 1)}×) with no code change: it re-plans each stage after a shuffle from the real partition sizes, for example merging small partitions into fewer, more even tasks (the same effect as in the partition sweep).`));
+body.push(P(`**Python UDF vs built-in functions** (1% sample, same cleaning logic, identical sums): UDFs are ${num(udfRatio(1), 2)}× slower at local[1] and ${num(udfRatio(8), 2)}× slower at local[8] (${get(udf("builtin", 8), "total_s")} s vs ${get(udf("udf", 8), "total_s")} s). Every row is serialised from the JVM to a separate Python worker process and back, while built-ins run inside the JVM and are optimised by Catalyst. UDFs get **slower** with more threads: summed task time rises from ${get(udf("udf", 1), "compute_s")} s to ${get(udf("udf", 8), "compute_s")} s because each extra thread starts another Python worker process that competes with the JVM for the same 4 cores. The main job therefore uses built-in functions only.`));
+body.push(...figure("fig_udf.png", 3.4, "Figure 3. Python UDFs vs built-in functions vs task threads (1% sample, median of 5)."));
 
 // 6. Next steps
 body.push(H1("6. Status and Plan for Part 3"));

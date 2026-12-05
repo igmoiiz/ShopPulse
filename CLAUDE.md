@@ -456,9 +456,9 @@ Not used (and why): Hadoop/HDFS (local copies suffice), MPI (aborts on failure),
 
 ### 10.5 `results/timings.csv` schema
 ```
-run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,salt,aqe,dataset,rows,repeat,total_s,read_clean_s,analyses_s,write_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok,peak_mem_mb,app_id,experiment,task_skew
+run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,salt,aqe,dataset,rows,repeat,total_s,read_clean_s,analyses_s,write_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok,peak_mem_mb,app_id,experiment,task_skew,shuffle_skew
 ```
-`experiment`: main | partitioning | skew | udf. `task_skew`: max ÷ median task time in the stage with the most task time (1.0 = perfectly balanced).
+`experiment`: main | partitioning | skew | udf. `task_skew`: max ÷ median task time in the stage with the most task time (1.0 = perfectly balanced). `shuffle_skew`: the same ratio in the stage that reads the most shuffle data, where key skew appears (added 6 Dec 2026; empty for earlier runs).
 `peak_mem_mb`: baseline peak resident memory (`baseline/memory.py`). `app_id`: Spark application id = event-log file name in `logs/`.
 
 ---

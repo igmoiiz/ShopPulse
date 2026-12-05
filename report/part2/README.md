@@ -10,3 +10,8 @@ powershell -File report/part1/topdf.ps1 <abs .docx path> <abs .pdf path>
 Numbers not measured yet print as `<MEASURE>`; result-dependent text is marked `<ANALYSIS ...>` and is
 written by hand in `build_report.js` once the runs exist. `facts.json` holds the test count and the
 equivalence result (update after running `pytest`).
+
+## Discarded runs (kept in `results/timings_discarded.csv`)
+- 6 Dec 2026, 00:58–02:43: 13 configurations ran while the PC was used for gaming → re-measured on an idle PC.
+- The first 4 skew configurations: recorded only `task_skew` (heaviest stage = file read, which hides key skew) → re-run
+  with `shuffle_skew` (stage that reads the most shuffle data = the join).

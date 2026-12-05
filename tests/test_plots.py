@@ -5,7 +5,7 @@ from scripts.plots import pick, summarise, thread_table
 def run(master, total, compute="", experiment="main", **extra):
     row = {"part": "2", "impl": "spark", "experiment": experiment, "master": master, "strategy": "hash",
            "partitions": "48", "salt": "", "aqe": "0", "dataset": "subset10", "total_s": str(total),
-           "compute_s": str(compute), "shuffle_wait_s": "", "shuffle_bytes": "", "task_skew": "1.5"}
+           "compute_s": str(compute), "shuffle_wait_s": "", "shuffle_bytes": "", "task_skew": "1.5", "shuffle_skew": ""}
     row.update(extra)
     return row
 

@@ -30,7 +30,7 @@ TIMINGS = ROOT / "results" / "timings.csv"
 COLUMNS = (
     "run_id,part,impl,master,nodes,cores_per_node,total_cores,strategy,partitions,salt,aqe,"
     "dataset,rows,repeat,total_s,read_clean_s,analyses_s,write_s,compute_s,shuffle_wait_s,"
-    "shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok,peak_mem_mb,app_id,experiment,task_skew"
+    "shuffle_write_s,shuffle_bytes,failure,recovery_s,compare_ok,peak_mem_mb,app_id,experiment,task_skew,shuffle_skew"
 ).split(",")
 
 
