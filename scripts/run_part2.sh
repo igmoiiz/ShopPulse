@@ -2,13 +2,14 @@
 # Part 2 experiments on one node (CLAUDE.md §8). Every configuration: 1 warm-up + 5 timed runs,
 # appended to results/timings.csv. Run from the repository root on an otherwise idle machine:
 #     bash scripts/run_part2.sh
+# Safe to re-run after an interruption: configurations already in timings.csv are skipped.
 # Needs data/subset_10pct.csv and data/sample.csv (scripts/make_subsets.py, scripts/make_sample.py).
 set -euo pipefail
 
 if [ -x .venv/Scripts/python ]; then BIN=.venv/Scripts; else BIN=.venv/bin; fi  # Windows / Linux
 PY=$BIN/python
 export PYSPARK_PYTHON="$(pwd)/${PY#./}"
-BENCH="$PY scripts/run_bench.py --impl spark --part 2"
+BENCH="$PY scripts/run_bench.py --impl spark --part 2 --skip-done"  # resumes: measured configs are skipped
 SUBSET="--input data/subset_10pct.csv --dataset subset10"
 SAMPLE="--input data/sample.csv --dataset sample"
 

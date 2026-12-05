@@ -72,6 +72,22 @@ def cores_of(args):
     return ""
 
 
+def already_measured(args):
+    """True if timings.csv already has at least --repeats runs of exactly this configuration (to resume)."""
+    if not TIMINGS.exists():
+        return False
+    is_spark = args.impl == "spark"
+    wanted = {"part": str(args.part), "impl": args.impl, "experiment": args.experiment,
+              "master": args.master if is_spark else "", "dataset": args.dataset,
+              "strategy": args.strategy if is_spark else "",
+              "partitions": str(args.partitions) if is_spark else "",
+              "aqe": str(int(args.aqe)) if is_spark else "",
+              "salt": str(args.salt) if args.experiment == "skew" else ""}
+    with open(TIMINGS, newline="", encoding="utf-8") as f:
+        done = sum(all(row[k] == v for k, v in wanted.items()) for row in csv.DictReader(f))
+    return done >= args.repeats
+
+
 def main():
     parser = argparse.ArgumentParser(description="Repeat one configuration; append to results/timings.csv")
     parser.add_argument("--impl", choices=["baseline", "baseline-parse", "spark"], required=True)
@@ -88,7 +104,13 @@ def main():
     parser.add_argument("--part", type=int, default=1, help="course part (1, 2 or 3)")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=1, help="untimed runs first (0 for very long runs)")
+    parser.add_argument("--skip-done", action="store_true",
+                        help="do nothing if timings.csv already holds --repeats runs of this configuration")
     args = parser.parse_args()
+
+    if args.skip_done and already_measured(args):
+        print(f"skip: {args.experiment} {args.master} {args.strategy} {args.partitions} already measured")
+        return
 
     is_spark = args.impl == "spark"
     run_id = (f"{args.impl}-{args.experiment}-{args.master if is_spark else 'seq'}-{args.dataset}-"
