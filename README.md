@@ -46,3 +46,14 @@ python scripts/run_bench.py --impl spark --master "local[4]" --input data/sample
 ```
 
 Each call does 1 warm-up + 5 timed runs and appends them to `results/timings.csv`. Part 1 profiling results: [results/part1_profiling.md](results/part1_profiling.md).
+
+### Part 2 experiments (one node)
+
+```bash
+bash scripts/run_part2.sh     # thread scaling, partitioning, skew/salting, UDF vs built-in, race demo (~1.5 h, idle PC)
+python scripts/plots.py       # medians -> results/part2_summary.csv, part2_threads.csv, results/plots/*.png
+```
+
+`run_part2.sh` can be re-run after an interruption: configurations already in `results/timings.csv` are skipped.
+Each experiment can also be run alone, e.g. `spark-submit --master "local[4]" jobs/experiments/skew_salting.py --input data/subset_10pct.csv --out out/skew --salt 16`.
+Progress report: [report/part2/CCP_Part2_Progress_Report.pdf](report/part2/CCP_Part2_Progress_Report.pdf).
