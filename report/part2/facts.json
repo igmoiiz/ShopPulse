@@ -1,0 +1,6 @@
+{
+  "_sources": "tests_passed: pytest -q; equivalence: tests/test_equivalence.py on data/sample.csv; baseline_subset_s: results/timings.csv median (Part 1, report/part1/numbers.json)",
+  "tests_passed": 60,
+  "equivalence": "IDENTICAL",
+  "baseline_subset_s": 46.098
+}
