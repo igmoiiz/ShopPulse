@@ -29,8 +29,12 @@ def build_spark(app_name="ShopPulse", master=None, shuffle_partitions=48, aqe=Fa
     )
     if event_log:
         LOG_DIR.mkdir(exist_ok=True)
+        # One plain JSON-lines file per run, named after the application id (Spark 4 otherwise
+        # writes a folder of rolling, compressed files); scripts/parse_eventlog.py reads it.
         builder = (builder.config("spark.eventLog.enabled", "true")
-                   .config("spark.eventLog.dir", LOG_DIR.as_uri()))
+                   .config("spark.eventLog.dir", LOG_DIR.as_uri())
+                   .config("spark.eventLog.rolling.enabled", "false")
+                   .config("spark.eventLog.compress", "false"))
     if master:
         builder = builder.master(master)
     return builder.getOrCreate()

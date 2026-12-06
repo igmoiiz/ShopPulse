@@ -246,8 +246,7 @@ ShopPulse/
 │   └── experiments/
 │       ├── race_demo.py       # wrong driver-variable counter vs accumulator (§8.3)
 │       ├── udf_vs_builtin.py  # Python UDF vs built-in functions (§8.4)
-│       ├── skew_salting.py    # hot-key skew before/after salting (§8.5)
-│       └── partitioning.py    # partitioning strategies (§8.2)
+│       └── skew_salting.py    # hot-key skew before/after salting (§8.5)
 ├── scripts/
 │   ├── download_data.md       # how to get the Kaggle files
 │   ├── make_sample.py         # every 100th row → data/sample.csv
@@ -378,20 +377,20 @@ Spark never uses `inferSchema` (slow, and types could differ from the baseline);
 - 5 repeats each, median. Speedup vs **baseline** and vs `local[1]`; efficiency.
 - Explain where scaling stops: physical core count, serial parts (driver collect/sort/write, CSV header handling), disk/memory bandwidth, JVM↔Python overhead.
 
-### 8.2 Partitioning strategies (`jobs/experiments/partitioning.py`)
+### 8.2 Partitioning strategies (`jobs/shoppulse.py --session-partitioning`, `--partitions`)
 | Strategy | Description |
 |---|---|
 | None | Session analyses rely on the implicit shuffle of `groupBy("user_session")` |
 | Hash | `repartition(N, "user_session")` once, cache, reuse for both session analyses |
 | Range | `repartitionByRange(N, "user_session")` |
-| Partition-count sweep | `spark.sql.shuffle.partitions` ∈ {8, 24, 48, 96, 200, 400} |
+| Partition-count sweep | `spark.sql.shuffle.partitions` ∈ {4, 8, 24, 48, 96, 200, 400} |
 Report time and task-duration spread (max/median task time) per strategy.
 
 ### 8.3 Shared-state bug and fix (`jobs/experiments/race_demo.py`)
 - **Wrong:** count purchase events by incrementing a driver-side Python variable inside `rdd.foreach` (each task updates its own copy; the driver's value is wrong — stays 0 or fails).
 - **Right:** `sc.accumulator(0)` updated in `foreach`, read on the driver after the action; compare with `df.where(purchase).count()`.
 - Also discuss: accumulator updates in transformations may be applied more than once on task retry → only trust accumulators updated inside actions.
-- **TODO(verify): if the instructor requires a true thread-level race, add a 20-line Python `threading` demo (shared counter without/with `threading.Lock`).**
+- Also included: a Python `threading` demo (shared counter without/with `threading.Lock`) as a true thread-level race.
 
 ### 8.4 Performance problem: Python UDF vs built-in (`jobs/experiments/udf_vs_builtin.py`)
 - **Before:** cleaning step (price → cents, hour extraction) implemented as Python UDFs.
@@ -400,8 +399,9 @@ Report time and task-duration spread (max/median task time) per strategy.
 
 ### 8.5 Load imbalance: skew and salting (`jobs/experiments/skew_salting.py`)
 - Hot keys: dominant `category_code` values (incl. `unknown`) and very long bot sessions.
-- **Before:** `groupBy(category_code, event_type)` with AQE off → one huge task.
-- **After:** add `salt = pmod(hash(user_session), K)`, aggregate by (key, salt), then re-aggregate by key. Results identical (integer sums).
+- **Before:** join every event with its category's total (`product_category_share`) on `category_code`, AQE and broadcast joins off → all events of a hot category go to one join task. (A plain `groupBy` combines rows before the shuffle, so it hides the skew; a join cannot.)
+- **After:** `salt = pmod(xxhash64(user_session), K)` on the events, the category totals copied K times (salt 0..K−1), join on (`category_code`, salt). Results identical (integer counts).
+- Measured by `shuffle_skew` (max/median task time in the join stage).
 - Report max/median task time and total time; K ∈ {1, 4, 16}.
 - One run with AQE on for comparison.
 
@@ -485,15 +485,6 @@ Predicted values use the 5 GHz-router scenario and the measured task slowdown (k
 | T6 Salting: max/median task time ratio | — | reduced by ≥ 50% |
 | T7 Failure run | — | completes automatically, output IDENTICAL |
 | T8 Recovery overhead | — | ≤ 30% of failure-free runtime |
-
----|---|
-| Single node, local[4] vs local[1] (4 physical cores) | ≥ 3.0× |
-| 3 nodes vs 1 node, strong scaling | ≥ 2.2× (re-check after measuring LAN bandwidth in Part 1; a Wi-Fi hotspot may make this optimistic — prefer a router on 5 GHz or Ethernet) |
-| Weak-scaling efficiency at 3 nodes | ≥ 75% |
-| Shuffle share of total time | ≤ 25% |
-| Salting: max/median task time ratio | reduced by ≥ 50% |
-| Failure run | completes automatically, output IDENTICAL |
-| Recovery overhead | ≤ 30% of failure-free runtime |
 
 ---
 
