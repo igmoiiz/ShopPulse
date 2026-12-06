@@ -57,3 +57,16 @@ python scripts/plots.py       # medians -> results/part2_summary.csv, part2_thre
 `run_part2.sh` can be re-run after an interruption: configurations already in `results/timings.csv` are skipped.
 Each experiment can also be run alone, e.g. `spark-submit --master "local[4]" jobs/experiments/skew_salting.py --input data/subset_10pct.csv --out out/skew --salt 16`.
 Progress report: [report/part2/CCP_Part2_Progress_Report.pdf](report/part2/CCP_Part2_Progress_Report.pdf).
+
+### Part 3: cluster and dashboard
+
+- Cluster setup, step by step: [cluster/SETUP.md](cluster/SETUP.md) (3 laptops, Spark standalone from the venv's `pyspark`).
+- All cluster benchmarks (strong and weak scaling, worker-kill runs), on PC-1:
+  ```bash
+  source cluster/cluster.env
+  bash scripts/run_part3.sh
+  python scripts/parse_eventlog.py logs/<app id> --csv results/eventlog.csv   # compute vs shuffle time
+  ```
+- LAN test: `python scripts/net_test.py server` on PC-2, `python scripts/net_test.py client pc2` on PC-1.
+- Dashboard: `streamlit run dashboard/app.py` (http://localhost:8501): business results of any folder in `out/`
+  with the IDENTICAL check against a baseline output, and all performance results.

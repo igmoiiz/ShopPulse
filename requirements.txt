@@ -2,3 +2,6 @@
 pyspark==4.3.0
 pytest==9.1.1
 matplotlib==3.11.1
+# Dashboard only (not used by baseline/ or jobs/):
+pandas==2.3.3   # PySpark 4.3 warns that pandas 3 is not fully supported yet
+streamlit==1.68.0
