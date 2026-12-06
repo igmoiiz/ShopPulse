@@ -115,126 +115,141 @@ body.push(
 
 // 1. Problem
 body.push(H1("1. Problem Definition"));
-body.push(P(`An online multi-category store logs every customer action (product **view**, add to **cart**, **purchase**). One month of this log is ${f2(F.oct_gb)} GB (${int(F.oct_rows)} events). The store needs a conversion funnel, cart-abandonment figures, sales trends, top sellers, products that are viewed but never bought, and bot-like sessions. Our measured single-core Python baseline needs **${f1(fullMin)} minutes and ${f1(S.baseline_full_peak_mb / 1024)} GB of RAM** for one month, a crash means starting again, and adding the November file (${f2(F.nov_gb)} GB) more than doubles the work. ShopPulse produces the same answers with Apache Spark on three ordinary laptops and keeps running if one laptop is lost.`));
+body.push(P(`An online store records every action of its customers: looking at a product (a **view**), adding it to the basket (a **cart** event) and buying it (a **purchase**). One month of these records is ${f2(F.oct_gb)} GB, or ${int(F.oct_rows)} events. From this log the store wants answers to simple business questions: which product categories turn visits into sales, at what times of day and week people buy, which products sell best, which products are viewed many times but never bought, how often customers leave items in the basket without buying (cart abandonment), and which sessions look like automated bots rather than people.`));
+body.push(P(`At present the analysis runs as one program on one computer. We measured such a program: it needs **${f1(fullMin)} minutes and ${f1(S.baseline_full_peak_mb / 1024)} GB of memory** for one month. If the computer crashes, the work starts again from the beginning, and adding the November file (${f2(F.nov_gb)} GB) would more than double the time. ShopPulse spreads the same work over three ordinary laptops using Apache Spark, a widely used framework for processing data on several machines, so that the answers arrive sooner and the job still finishes when one laptop fails.`));
 body.push(...table([
   ["Item", "Decision"],
-  ["Dataset", `Kaggle “eCommerce behavior data from multi category store” (M. Kechinov; licence on Kaggle: “Data files © Original Authors”). Primary file 2019-Oct.csv: ${f2(F.oct_gb)} GB, ${int(F.oct_rows)} rows; 2019-Nov.csv: ${f2(F.nov_gb)} GB, ${int(F.nov_rows)} rows. Users are numeric ids only (pseudonymous, no personal data).`],
-  ["Input", "CSV lines: event_time, event_type, product_id, category_id, category_code, brand, price, user_id, user_session (nulls in category, brand, session)."],
-  ["Outputs", "Eight sorted CSV tables with integer values only: funnel by category and by brand, hourly trends, per-product stats, cart abandonment (+ summary), bot sessions, run summary. A dashboard derives rates and percentages."],
-  ["Correctness", "Parallel output must be **byte-identical** to the sequential baseline (integer counts, prices in integer cents, no floating point)."],
-  ["Assumptions", "Every node holds an identical copy of the input at the same path (no HDFS); at most one worker fails per run; the master/driver laptop does not fail; clocks need not be synchronised; duplicate rows are kept (measured rate " + F.dup_rate + ")."],
+  ["Dataset", `Public Kaggle dataset “eCommerce behavior data from multi category store” (M. Kechinov; licence on Kaggle: “Data files © Original Authors”). Main file 2019-Oct.csv: ${f2(F.oct_gb)} GB, ${int(F.oct_rows)} rows (2019-Nov.csv: ${f2(F.nov_gb)} GB, ${int(F.nov_rows)} rows). Customers appear only as numbers, so the data holds no personal details.`],
+  ["Input", "A text file with one event per line: time, event type, product, category, brand, price, customer number and session number. Some lines have empty fields (no category, brand or session)."],
+  ["Outputs", "Eight small result tables (CSV files): sales funnel by category and by brand, sales per hour, figures per product, cart abandonment (with a summary), bot sessions and a run summary. They hold whole numbers only; percentages are calculated later in a dashboard."],
+  ["Correctness", "The parallel version must produce **exactly the same files**, byte for byte, as the simple one-computer program. To make this possible, prices are stored as whole cents and no decimal (floating-point) arithmetic is used."],
+  ["Assumptions", "Each laptop keeps its own copy of the data at the same location. At most one worker laptop fails during a run, and the main laptop that controls the job does not fail. Repeated rows in the data are kept, not removed (measured rate " + F.dup_rate + ")."],
 ], [16, 84], "Table 1. Problem summary"));
+body.push(...table([
+  ["Term", "Meaning in this report"],
+  ["Core / thread", "A core is one processing unit of a CPU; a thread is one stream of work running on a core. Our test computer has 4 cores and can run 8 threads."],
+  ["Task", "The smallest piece of work Spark hands out: one part of the data processed by one thread."],
+  ["Speedup, efficiency", "Speedup = time on one unit ÷ time on p units (how many times faster). Efficiency = speedup ÷ p (1.0 means no time is wasted)."],
+  ["Serial fraction (f)", "The share of the work that cannot be split up and must run on one processor; it limits the possible speedup."],
+  ["Shuffle", "Regrouping data between steps so that all rows with the same key (e.g. the same session) meet in one task; between laptops this uses the network."],
+  ["Skew", "Uneven work: one task gets much more data than the others, so everyone waits for it."],
+  ["Lineage", "Spark's record of the steps that produced each piece of data; lost data is rebuilt by repeating those steps."],
+  ["Karp–Flatt metric", "The serial fraction calculated back from a measured speedup; if it grows with more processors, overhead is growing."],
+], [20, 80], "Table 2. Key terms"));
 
 // 2. Targets
 body.push(H1("2. Measurable Targets"));
-body.push(P("Targets are derived from the profiling and prediction in Sections 3 and 7 (each is slightly below the predicted value to allow for model error). They are assessed in Part 3 with medians of five runs."));
+body.push(P("We set eight measurable targets. They come from the measurements in Section 3 and the predictions in Section 7, and each is set slightly below the prediction to allow for error. They will be checked in Parts 2 and 3 using the median of five runs."));
 body.push(...table([
-  ["#", "Target", "Value", "Measured by"],
-  ["T1", "Single node: speedup local[4] vs local[1]", `≥ ${T.single4}×`, "run_bench.py, 5 runs, median"],
-  ["T2", "Strong scaling: 3 nodes vs 1 node, full October file", `≥ ${T.strong3}×`, "run_bench.py on cluster"],
-  ["T3", "Execution time: full October file on 3 nodes", `≤ ${T.time3} min (baseline: ${f1(fullMin)} min)`, "total_s from the job"],
-  ["T4", "Weak-scaling efficiency at 3 nodes (1/3, 2/3, 3/3 of the file)", `≥ ${T.weak3}%`, "make_subsets.py + run_bench.py"],
-  ["T5", "Shuffle share of total time (3 nodes)", `≤ ${T.shuffle}%`, "Spark stage metrics (REST API)"],
-  ["T6", "Skew: max/median task time after salting", "reduced by ≥ 50%", "stage metrics, before/after"],
-  ["T7", "Worker killed mid-run", "finishes automatically; compare.py → IDENTICAL", "kill_worker.sh + compare.py"],
-  ["T8", "Recovery overhead (T_fail − T_ok) / T_ok", `≤ ${T.recovery}%`, "median of 5 failure runs"],
-], [5, 45, 25, 25], "Table 2. Performance, scalability and recovery targets"));
+  ["#", "Target", "Value", "How it is checked"],
+  ["T1", "One laptop: 4 threads compared with 1 thread", `speedup ≥ ${T.single4}×`, "Five timed runs each, median"],
+  ["T2", "Three laptops compared with one laptop, full month (strong scaling)", `speedup ≥ ${T.strong3}×`, "Timed runs on the cluster"],
+  ["T3", "Time for the full month on three laptops", `≤ ${T.time3} min (one computer: ${f1(fullMin)} min)`, "Total run time"],
+  ["T4", "Weak scaling: 1/3, 2/3 and all of the data on 1, 2 and 3 laptops; the time should stay nearly the same", `efficiency ≥ ${T.weak3}%`, "Data subsets, timed runs"],
+  ["T5", "Share of task time spent sending and waiting for data between laptops", `≤ ${T.shuffle}%`, "Spark's task statistics"],
+  ["T6", "Uneven work: slowest task ÷ typical task, after the fix (salting)", "reduced by ≥ 50%", "Task statistics, before and after"],
+  ["T7", "One laptop stopped during a run", "job finishes by itself; output still identical", "Fault test + output comparison"],
+  ["T8", "Extra time caused by that failure", `≤ ${T.recovery}% of a normal run`, "Median of five failure runs"],
+], [5, 45, 25, 25], "Table 3. Performance, scalability and recovery targets"));
 
 // 3. Profiling
 body.push(H1("3. Sequential Prototype and Profiling"));
-body.push(P(`The prototype (baseline/, standard library only) reads each line once, validates and cleans it, and updates eight dictionaries; per-session state is a 7-element list plus a set of carted products. It is verified against hand-computed answers for a 35-line test file containing malformed rows, nulls, duplicates, an abandoned cart and a bot session. Profiling used three inputs: a 1% sample (every 100th row), a 10% prefix subset (${int(F.subset_rows)} rows) and the full month. Each configuration had one untimed warm-up and five timed runs (median reported) on a Xeon E3-1270 v3 (4 cores / 8 threads, 32 GB RAM, SATA HDD).`));
+body.push(P(`Before designing the parallel version we wrote a simple one-computer program in plain Python, called the **baseline**. It reads the file once, line by line, checks and cleans each line and keeps running totals for every question. It is also our reference for correct answers: it was checked against answers worked out by hand for a 35-line test file that contains broken lines, empty fields, repeated rows, an abandoned basket and a bot session.`));
+body.push(P(`We then measured where its time goes (**profiling**). We used three inputs: a 1% sample (every 100th line), the first 10% of the month (${int(F.subset_rows)} rows) and the full month. Each measurement was repeated five times after one untimed warm-up run, and we report the middle value (median). The computer has an Intel Xeon E3-1270 v3 processor (4 cores, 8 threads), 32 GB of memory and a hard disk.`));
 body.push(...table([
-  ["Run (median of 5 unless stated)", "Rows", "Total (s)", "Read + parse (s)", "Aggregate (s)", "Write (s)", "Peak RAM"],
-  ["Baseline, 10% subset", int(F.subset_rows), f1(S.baseline_subset_s), f1(S.baseline_parse_s), f1(S.baseline_pass_s - S.baseline_parse_s), f2(S.baseline_write_s), `${int(S.baseline_subset_peak_mb)} MB`],
-  ["Baseline, full October (1 run)", int(F.oct_rows), f1(S.baseline_full_s), "–", "–", "–", `${f1(S.baseline_full_peak_mb / 1024)} GB`],
-  ["Spark local[1], 10% subset", int(F.subset_rows), f1(S.spark1_total_s), f1(S.spark1_read_clean_s), f1(S.spark1_analyses_s), f2(S.spark1_write_s), "–"],
-  ["Spark local[2], 10% subset (pilot)", int(F.subset_rows), f1(S.spark2_total_s), "–", "–", "–", "–"],
-], [28, 12, 10, 13, 13, 10, 14], "Table 3. Profiling results (raw data: results/timings.csv)"));
-body.push(...figure("fig_profile.png", 6.0, "Figure 1. Where the time goes on the 10% subset (median of 5 runs)."));
-body.push(P(`**Hotspots.** In the baseline, reading and parsing take ${pct(parseShare)} of the single pass and aggregation the rest; writing results is negligible. Function-level profiling (cProfile, 1% sample) puts the most time in ${F.hotspots}. Both hotspots are per-row and independent across rows, so they parallelise perfectly; the per-session dictionaries are the memory hotspot (${f1(S.baseline_full_peak_mb / 1024)} GB for one month).`));
-body.push(P(`**Serial fraction.** With one Spark core, the sum of task run times is ${f1(S.spark1_compute_s)} s of ${f1(S.spark1_total_s)} s; the remaining **${f1(S.serial_s)} s** (query planning, job scheduling, collecting results, sorting and writing CSVs on the driver) cannot be parallelised, giving **f = ${f2(S.f_profile)}** on the 10% subset. Because this part is mostly fixed while task work grows with the data, f for the full month is estimated as **${f2(S.f_full)}**. A pilot local[2] run, however, reached only ${f2(S.pilot_speedup_2)}× (Karp–Flatt **e = ${f2(S.f_karp_flatt)}**): the summed task time rose from ${f1(S.spark1_compute_s)} s to ${f1(S.spark2_compute_s)} s, so each task ran **k = ${f2(S.k_task)}× slower** when two shared the machine (memory bandwidth, caches and JVM garbage collection). This contention, not serial code, is the main single-node overhead; it is built into the prediction (Section 7) and investigated in Part 2. Spark on one core is also slower than the baseline (task scheduling, building the cache, shuffle writes and nine separate result jobs), so speedups are reported against both.`));
+  ["Run (median of 5 unless stated)", "Rows", "Total (s)", "Read and check lines (s)", "Calculate totals (s)", "Write results (s)", "Peak memory"],
+  ["Baseline, first 10%", int(F.subset_rows), f1(S.baseline_subset_s), f1(S.baseline_parse_s), f1(S.baseline_pass_s - S.baseline_parse_s), f2(S.baseline_write_s), `${int(S.baseline_subset_peak_mb)} MB`],
+  ["Baseline, full month (1 run)", int(F.oct_rows), f1(S.baseline_full_s), "–", "–", "–", `${f1(S.baseline_full_peak_mb / 1024)} GB`],
+  ["Spark, 1 thread, first 10%", int(F.subset_rows), f1(S.spark1_total_s), f1(S.spark1_read_clean_s), f1(S.spark1_analyses_s), f2(S.spark1_write_s), "–"],
+  ["Spark, 2 threads, first 10% (trial)", int(F.subset_rows), f1(S.spark2_total_s), "–", "–", "–", "–"],
+], [28, 12, 10, 13, 13, 10, 14], "Table 4. Profiling results (raw data: results/timings.csv)"));
+body.push(...figure("fig_profile.png", 6.0, "Figure 1. Where the time goes on the first 10% of the data (median of 5 runs)."));
+body.push(P(`**What takes the time.** Reading and checking the lines takes ${pct(parseShare)} of the baseline's time; calculating the totals takes the rest, and writing the results takes almost none. A function-level profile (Python's cProfile on the 1% sample) shows most time in ${F.hotspots}. Each line can be handled without looking at any other line, so this work can be divided among many processors. Memory is the other limit: keeping track of every session needs ${f1(S.baseline_full_peak_mb / 1024)} GB for one month.`));
+body.push(P(`**The part that cannot be parallelised.** Some work happens only once, in the main program: planning the job, handing out tasks, collecting the results and writing the files. In a one-thread Spark run this took **${f1(S.serial_s)} s** of ${f1(S.spark1_total_s)} s, so the serial fraction is **f = ${f2(S.f_profile)}** on 10% of the data. This part hardly grows with the data, so for the full month we estimate **f = ${f2(S.f_full)}**.`));
+body.push(P(`**Tasks slow each other down.** A trial run with two threads was only ${f2(S.pilot_speedup_2)}× faster, not 2×. The total time spent inside tasks rose from ${f1(S.spark1_compute_s)} s to ${f1(S.spark2_compute_s)} s, so each task ran **k = ${f2(S.k_task)} times slower** when two shared the computer, because they compete for memory and the processor cache (Karp–Flatt value ${f2(S.f_karp_flatt)}). This effect, not the serial part, is the main limit on one computer, so it is included in the prediction (Section 7) and studied in Part 2. Spark with one thread is also slower than the plain baseline, because Spark spends time organising its work, so speedups will be reported against both.`));
 
 // 4. Design
 body.push(H1("4. Solution Design"));
-body.push(H2("4.1 Decomposition and mapping"));
-body.push(P(`We use **data decomposition**. The input file is split into byte ranges (43 splits of at most 128 MB for October); each split becomes one task that parses, cleans and **partially aggregates** its rows (map-side combine). Partial results are **shuffled by key** and merged by reduce tasks (48 shuffle partitions, 4× the 12 cores of the cluster). Analyses that need all events of one session (abandonment, bots) **hash-partition by user_session** once; the partitioned data is cached and reused by both. Final tables are small (below 50 000 rows), so they are collected to the driver, sorted and written as one CSV each.`));
+body.push(H2("4.1 Splitting the work"));
+body.push(P(`We split the **data**, not the program: every part of the file goes through the same steps. Spark cuts the input file into pieces of at most 128 MB (43 pieces for October), and each piece becomes one task that reads its lines, checks them and adds up partial totals. The partial totals are then sent to the task responsible for each key (for example each product category) and combined; this regrouping is the shuffle. Cart abandonment and bot detection need all events of one session together, so the data is grouped by session number once and kept in memory for both questions. The final tables are small (fewer than 50,000 rows), so the main program collects them, sorts them and writes one file each.`));
 body.push(...table([
-  ["Level", "Unit of work", "Runs on", "Mechanism"],
-  ["Distributed (inter-node)", "Task = one partition", "Executor on PC-1, PC-2, PC-3", "Spark standalone scheduler sends tasks over the LAN"],
-  ["Shared memory (intra-node)", "Tasks of one executor", "4 task threads in one JVM per laptop", "Threads share the executor heap and cached blocks"],
-  ["Driver (serial)", "Plan, schedule, collect, write", "PC-1", "Single Python + JVM process"],
-], [22, 22, 28, 28], "Table 4. Mapping of work to threads and nodes"));
-body.push(...figure("fig_architecture.png", 6.3, "Figure 2. Cluster architecture: one master/driver laptop and three executors (one per laptop)."));
-body.push(...figure("fig_dataflow.png", 6.3, "Figure 3. Data flow of one run: narrow parse/clean, cached, then shuffles by analysis key and by session."));
+  ["Level", "Unit of work", "Where it runs", "How"],
+  ["Between laptops (distributed)", "One task = one piece of data", "Worker process on PC-1, PC-2 and PC-3", "Spark sends tasks over the local network"],
+  ["Inside one laptop (shared memory)", "Several tasks at the same time", "4 threads in one Java process per laptop", "Threads share the same memory and cached data"],
+  ["Main program (serial)", "Plan, hand out tasks, collect, write", "PC-1", "One process"],
+], [24, 22, 27, 27], "Table 5. Where the work runs"));
+body.push(...figure("fig_architecture.png", 6.3, "Figure 2. Cluster layout: PC-1 controls the job, and all three laptops do the work."));
+body.push(...figure("fig_dataflow.png", 6.3, "Figure 3. How data flows in one run: lines are checked and cleaned, kept in memory, then regrouped for each question."));
 body.push(H2("4.2 Communication"));
-body.push(P(`Data never moves before the first stage: every laptop reads its splits from its own copy. Network traffic is (1) **shuffle blocks** between stages, (2) **task launch, status and heartbeat** messages, and (3) **collected results** (kilobytes). On the 10% subset the job shuffles **${f1(S.spark1_shuffle_MB)} MB** in total (measured from Spark's stage metrics), so about **${int(S.shuffle_full_MB)} MB** is expected for the full month. Shuffle volume is kept small by map-side partial aggregation, by caching the cleaned rows once, and by repartitioning by session only once for two analyses.`));
+body.push(P(`No input data is sent over the network: every laptop reads its pieces from its own copy. The network carries three things: (1) shuffle data between steps, (2) short control messages (start a task, task finished, regular “I am alive” heartbeats) and (3) the final results, which are only kilobytes. On 10% of the data the job moves **${f1(S.spark1_shuffle_MB)} MB** in shuffles (measured by Spark), so about **${int(S.shuffle_full_MB)} MB** is expected for the full month. We keep this small by adding rows up before they are sent, by cleaning the data only once and keeping it in memory, and by grouping by session only once for two questions.`));
 body.push(H2("4.3 Synchronisation"));
-body.push(P("Tasks share no mutable state: each produces its own output partition, so no locks are needed. The only synchronisation points are **stage boundaries** (a shuffle stage starts when all map outputs exist) and the driver's **collect**, which waits for the final stage. Counters that must cross tasks use Spark **accumulators** read on the driver after an action; Part 2 demonstrates the race-like bug of updating a driver-side variable inside tasks and its fix. The output files are written only by the driver after every stage has succeeded."));
+body.push(P("Tasks never write to shared variables: each produces its own output, so no locks are needed. Tasks wait for each other at only two points: a step that needs shuffle data starts when all earlier tasks have finished, and the main program waits for the last step before collecting the results. Counts that must be gathered from many tasks use Spark **accumulators**, which send each task's count back to the main program. Part 2 shows the common mistake of adding to an ordinary variable inside tasks, which gives a wrong count, and this fix. Result files are written only by the main program, after every step has succeeded."));
 body.push(H2("4.4 Load balancing"));
-body.push(P(`Many more partitions than cores plus Spark's dynamic scheduling (a free core pulls the next task) let faster laptops do more tasks, which absorbs the different laptop speeds. Two skew sources exist: dominant keys in the funnel (category “unknown”) and very long bot sessions in the session stage. Part 2 measures the max/median task time and applies **salting** (key + hash(session) mod K, aggregate, then merge), compared with Spark's adaptive execution (AQE), which is otherwise disabled so that its automatic re-partitioning does not hide what we measure.`));
+body.push(P("We create many more pieces of work than there are cores. A core that finishes early simply takes the next piece, so faster laptops do more work and slower ones less. Work can still be uneven (skew) when one key is much larger than the rest, for example the category “unknown” or very long bot sessions. Part 2 measures this as the time of the slowest task divided by the time of a typical task, and fixes it with **salting**: a large key is split into K smaller sub-keys, each handled by a different task, and the results are combined afterwards. Spark's automatic tuning (adaptive query execution) is switched off during measurements so that it does not hide these effects, and is compared in one extra run."));
 
 // 5. Fault tolerance
 body.push(H1("5. Fault Tolerance"));
 body.push(...table([
   ["Aspect", "Design"],
-  ["Failure model", "Crash-stop of one worker laptop or its executor at any time during a run (process killed or machine switched off). A worker cut off by the network is treated as crashed. The master/driver (PC-1) is assumed reliable; no Byzantine faults."],
-  ["Detection", "A killed executor closes its connection and is reported at once; otherwise the driver misses executor heartbeats (every 10 s, timeout spark.network.timeout = 120 s) and the master misses worker heartbeats (spark.worker.timeout = 60 s)."],
-  ["Recovery", "Task reassignment: tasks of the lost executor are rerun on the surviving executors (up to spark.task.maxFailures = 4 attempts). Lost shuffle output causes a fetch failure; Spark resubmits the parent stage and recomputes only the missing partitions from **lineage**, re-reading the input from the surviving nodes' local copies. Lost cached partitions are recomputed the same way."],
-  ["Consistency", "Tasks are deterministic and side-effect free, and all values are integers, so a re-executed task gives exactly the same partial result and the order of merging does not matter. The driver writes outputs only after the whole job succeeds, so there are no partial or duplicated files. Each failure run is checked with compare.py against the baseline (must print IDENTICAL)."],
-  ["Overhead", "No checkpointing or replication, so a failure-free run pays nothing; a failure costs the recomputation of lost work plus the detection delay. Target T8 bounds it at ≤ " + T.recovery + "% of the failure-free time."],
-], [16, 84], "Table 5. Failure model, detection, recovery and consistency"));
+  ["What can fail", "One worker laptop, or the Spark process on it, stops at any moment during a run (process killed or laptop switched off). A laptop that loses its network connection counts as stopped. The main laptop (PC-1) is assumed not to fail, and no laptop sends wrong data on purpose."],
+  ["How it is noticed", "When a Spark process is killed, its network connection closes and Spark notices at once. If a laptop disappears silently, Spark notices the missing heartbeat messages (sent every 10 s; a worker is declared lost after 60–120 s)."],
+  ["How it recovers", "Spark re-runs the tasks of the lost laptop on the remaining laptops (up to 4 attempts per task). Results that existed only on the lost laptop are rebuilt from **lineage**: Spark repeats only the steps that produced the missing pieces, reading the input again from the other laptops' own copies."],
+  ["Why the answer stays correct", "Every task gives the same result each time it runs, and all values are whole numbers, so a re-run task produces exactly the same totals and the order of combining does not matter. Result files are written only after the whole job has succeeded, so half-written or duplicate files cannot occur. Every failure run is compared with the baseline output and must be identical."],
+  ["Cost", "Nothing is copied or saved in advance, so a run without failures costs nothing extra. A failure costs the time to notice it plus the time to redo the lost work; target T8 limits this to " + T.recovery + "% of a normal run."],
+], [18, 82], "Table 6. Failure model, detection, recovery and consistency"));
 
 // 6. Alternatives
 body.push(H1("6. Candidate Designs"));
+body.push(P("We compared three designs. MPI (Message Passing Interface) is the standard way to write programs that exchange messages between computers; design A would build the whole system on it by hand."));
 body.push(...table([
-  ["Criterion", "A. MPI master/worker (C++)", "B. Spark, hash by session (selected)", "C. Spark, partition by time"],
-  ["Fault tolerance", "Standard MPI aborts the whole job when a process fails; would need hand-written checkpoint/restart", "Built-in task retry and lineage recomputation", "Same as B"],
-  ["Session correctness", "Hand-written all-to-all exchange by session key", "One hash shuffle puts every session in one partition", `Sessions crossing a boundary are split: ${F.cross_hour_pct} of sessions span more than one hour and ${F.cross_date_pct} more than one date (10% subset), so extra merge logic is needed`],
-  ["Load balance", "Static, manual", "Many partitions, dynamic scheduling, salting", "Balanced by time, but busy hours are skewed"],
-  ["Effort / risk", "High (parsing, shuffle, recovery by hand)", "Low–medium", "Medium"],
-], [16, 26, 29, 29], "Table 6. Comparison of candidate designs"));
-body.push(P(`Design B is selected: it meets the fault-tolerance requirement without custom recovery code, gives correct per-session results with one shuffle, and its correctness has already been demonstrated (Spark output is byte-identical to the baseline on the 35-line test file under hash, range and no session partitioning, and on the 1% sample). Its costs, the single-core overhead and task contention (Section 3) and the shuffle traffic, are measured and bounded by targets T1–T5.`));
+  ["Criterion", "A. Hand-written MPI program (C++)", "B. Spark, grouped by session (selected)", "C. Spark, split by time"],
+  ["Recovery from a failed laptop", "Standard MPI stops the whole job; recovery would have to be programmed by hand", "Built in: lost tasks are re-run and lost data is rebuilt", "Same as B"],
+  ["Correct per-session results", "Grouping by session must be programmed by hand", "One regrouping puts every session in one place", `Sessions crossing a time boundary are cut in two: ${F.cross_hour_pct} of sessions span more than one hour and ${F.cross_date_pct} more than one day (10% subset), so extra merging is needed`],
+  ["Balancing the work", "Fixed in advance, by hand", "Many small tasks handed out as cores become free; salting for large keys", "Even by time, but busy hours are larger"],
+  ["Effort and risk", "High (reading, regrouping and recovery all by hand)", "Low to medium", "Medium"],
+], [16, 26, 29, 29], "Table 7. Comparison of candidate designs"));
+body.push(P("We choose design B. It recovers from a failed laptop without extra code, gives correct per-session results with a single regrouping, and it already works: Spark's output is identical to the baseline's on the 35-line test file (with all three ways of grouping) and on the 1% sample. Its costs, namely Spark's own overhead, tasks slowing each other down and data sent over the network, are measured in Section 3 and limited by targets T1–T5."));
 
 // 7. Prediction
 body.push(H1("7. Performance Prediction"));
-body.push(P(`**Amdahl (fixed size).** S(p) = 1 / (f + (1 − f)/p). With f = ${f2(S.f_profile)} alone, 4 threads would give ${f2(1 / (S.f_profile + (1 - S.f_profile) / 4))}×. Adding the measured task slowdown, T(p) = T_serial + k·W/p, gives the prediction we use: **${f2(single(2).speedup)}× at 2 and ${f2(single(4).speedup)}× at 4 threads** (k = ${f2(S.k_task)} measured at 2 threads is assumed to hold at 4; Part 2 checks this). 8 threads are hyper-threads on 4 physical cores, so no further gain is predicted. For the full month (f = ${f2(S.f_full)}) the 12-core Amdahl limit is ${f2(S.amdahl_full_12)}×; contention and communication keep the real value far lower.`));
-body.push(P(`**Gustafson (scaled size).** S(N) = N − f(N − 1). When the data grows with the number of nodes (weak scaling), f = ${f2(S.f_full)} gives a scaled speedup of ${f2(S.gustafson_3)}× at 3 nodes in the absence of communication; Table 7 adds the shuffle cost, which grows with both data and nodes.`));
-body.push(P(`**Communication model.** For each shuffle T_comm = n_blocks·α + B_remote·β, where B_remote = B·(N − 1)/N is the share of shuffled bytes that leaves its node and β = 1/bandwidth (α is negligible for our tens of large blocks). The cluster time is T(N) = T_serial + k·W/(4N) + T_comm(N), with T_serial = ${f1(S.serial_s)} s, W = ${int(S.t1_full_pred_s - S.serial_s)} s of one-core task work and B ≈ ${int(S.shuffle_full_MB)} MB for the full month (both 10 × the measured subset values, since row counts are exactly 10×). LAN bandwidth and 4 cores per laptop are **assumptions** until measured in Part 3, so three network scenarios are shown.`));
+body.push(P(`**Amdahl's law (fixed amount of data).** If a fraction f of the work cannot be split up, p processors give at most S(p) = 1 / (f + (1 − f)/p). With f = ${f2(S.f_profile)} alone, 4 threads would give ${f2(1 / (S.f_profile + (1 - S.f_profile) / 4))}×. When we also include the measured slowdown of tasks sharing a computer, the run time becomes T(p) = T_serial + k·W/p, where W is the work that can be split, and the prediction becomes **${f2(single(2).speedup)}× with 2 threads and ${f2(single(4).speedup)}× with 4 threads**. We assume k stays the same at 4 threads; Part 2 checks this. The 8-thread setting uses hyper-threads that share the 4 physical cores, so we predict no further gain.`));
+body.push(P(`**Gustafson's law (data grows with the number of laptops).** S(N) = N − f(N − 1). In weak scaling every laptop gets the same amount of data, and f = ${f2(S.f_full)} gives ${f2(S.gustafson_3)}× on three laptops if sending data over the network were free. Table 8 adds the network cost.`));
+body.push(P(`**Network cost.** One shuffle takes about T_comm = n·α + B_remote·β, where α is the delay per message, β is the time per byte (1 ÷ bandwidth) and B_remote = B·(N − 1)/N is the part of the shuffled data that has to leave its laptop. With a few large messages the delay α is negligible. The time on N laptops is then T(N) = T_serial + k·W/(4N) + T_comm(N), with T_serial = ${f1(S.serial_s)} s, one-core task work W = ${int(S.t1_full_pred_s - S.serial_s)} s and shuffle data B ≈ ${int(S.shuffle_full_MB)} MB for the full month (10 times the measured values for 10% of the data). The network speed and the 4 cores per laptop are **assumptions** until they are measured in Part 3, so Table 8 shows three possible networks.`));
 body.push(...table([
-  ["Scenario (assumed bandwidth)", "1 node", "2 nodes", "3 nodes", "Strong speedup 3 vs 1", "Shuffle share (3)", "Weak eff. (3)"],
+  ["Network (assumed speed)", "1 laptop", "2 laptops", "3 laptops", "Speedup 3 vs 1", "Network share (3)", "Weak scaling eff. (3)"],
   ...Object.entries(N.assumed.bandwidth_MBps).map(([name, bw]) => [
     `${name}, ${bw} MB/s`, `${f1(cluster(bw, 1).predicted_s)} s`, `${f1(cluster(bw, 2).predicted_s)} s`,
     `${f1(cluster(bw, 3).predicted_s)} s`, `${f2(cluster(bw, 3).speedup)}×`, pct(cluster(bw, 3).shuffle_share), pct(cluster(bw, 3).weak_eff)]),
-], [28, 11, 11, 11, 14, 12, 13], `Table 7. Predicted full-month run times (baseline measured: ${f1(S.baseline_full_s)} s)`));
-body.push(...figure("fig_prediction.png", 6.3, "Figure 4. Predicted speedup: (a) threads on one node, (b) nodes for three network scenarios."));
-body.push(P(`The model shows the main design risk: on a phone hotspot, half of the 3-node run would be shuffle traffic and the speedup only ${f2(cluster(BW[0], 3).speedup)}×, so the cluster will use a dedicated router (5 GHz or Ethernet). Targets T1–T5 are set slightly below the router-scenario predictions; there, 3 nodes are predicted to finish the month in ${f1(cluster(BW[1], 3).predicted_s)} s, ${f1(S.baseline_full_s / cluster(BW[1], 3).predicted_s)}× faster than the sequential baseline.`));
+], [28, 11, 11, 11, 14, 12, 13], `Table 8. Predicted run times for the full month (one-computer program measured: ${f1(S.baseline_full_s)} s)`));
+body.push(...figure("fig_prediction.png", 6.3, "Figure 4. Predicted speedup: (a) threads on one laptop, (b) number of laptops for three networks."));
+body.push(P(`The model shows the main risk: on a phone hotspot, half of the three-laptop run would be spent sending data and the speedup would be only ${f2(cluster(BW[0], 3).speedup)}×. We will therefore use a dedicated router (5 GHz Wi-Fi or cable). Targets T1–T5 are set just below the router predictions, where three laptops are expected to finish the month in ${f1(cluster(BW[1], 3).predicted_s)} s, ${f1(S.baseline_full_s / cluster(BW[1], 3).predicted_s)} times faster than the one-computer program.`));
 
 // 8. Plans
 body.push(H1("8. Test Plan, Experiment Plan and Work Plan"));
 body.push(...table([
   ["Test", "Data", "Pass condition"],
-  ["test_baseline.py (18 tests)", "tests/data/tiny.csv (35 hand-checked lines)", "Equals hand-computed tests/expected/ byte for byte; rule edge cases"],
-  ["test_spark.py (27 tests)", "tiny.csv, Spark local[2], hash / range / none", "Equals tests/expected/ for every partitioning strategy"],
-  ["test_equivalence.py", "1% sample (424,488 rows)", "Baseline output dir == Spark output dir"],
-  ["Full-run and failure-run checks", "Full October file on the cluster", "compare.py prints IDENTICAL (also after a worker is killed)"],
-], [27, 33, 40], "Table 8. Test plan (all tests already pass)"));
+  ["test_baseline.py (18 tests)", "35-line test file checked by hand", "Output equals the hand-worked answers exactly; edge cases of every rule"],
+  ["test_spark.py (27 tests)", "Same file, Spark with 2 threads, three ways of grouping", "Equals the hand-worked answers for every way of grouping"],
+  ["test_equivalence.py", "1% sample (424,488 rows)", "Baseline and Spark output files are identical"],
+  ["Full and failure runs", "Full month on three laptops", "compare.py prints IDENTICAL, also after a laptop is stopped"],
+], [27, 33, 40], "Table 9. Test plan (all tests already pass)"));
 body.push(...table([
-  ["Experiment (part)", "Configurations", "Metric"],
-  ["Thread scaling (P2)", "local[1, 2, 4, 8], 10% subset and full file", "Speedup vs local[1] and vs baseline, efficiency"],
-  ["Partitioning strategies (P2)", "none / hash / range; shuffle partitions 8–400", "Time, max/median task time"],
-  ["Race demo (P2)", "Driver variable vs accumulator in foreach", "Wrong vs correct count"],
-  ["Python UDF vs built-in (P2)", "Cleaning step both ways, local[1..8]", "Time, explanation of serialisation"],
-  ["Skew and salting (P2)", "K = 1, 4, 16; AQE off/on", "Max/median task time (T6)"],
-  ["Strong / weak scaling (P3)", "1, 2, 3 nodes; full file; 1/3, 2/3, 3/3 subsets", "Speedup, efficiency, Karp–Flatt (T2–T4)"],
-  ["Compute vs communication (P3)", "Every cluster run", "Task time vs shuffle wait/write time and bytes (T5)"],
-  ["Fault tolerance (P3)", "Kill PC-2 worker at ~50% of the session stage", "Recovery overhead, IDENTICAL output (T7–T8)"],
-], [28, 40, 32], "Table 9. Experiment plan (each configuration: 1 warm-up + 5 runs, median)"));
+  ["Experiment (part)", "Settings", "What is measured"],
+  ["Thread scaling (P2)", "1, 2, 4 and 8 threads on one computer", "Speedup against 1 thread and against the baseline, efficiency"],
+  ["Ways of grouping by session (P2)", "none / hash / range; 8–400 pieces", "Time; slowest vs typical task"],
+  ["Shared-variable mistake (P2)", "Ordinary variable vs Spark accumulator", "Wrong vs correct count"],
+  ["Python functions vs built-in functions (P2)", "Cleaning step written both ways, 1–8 threads", "Time, and the reason for the difference"],
+  ["Uneven work and salting (P2)", "K = 1, 4, 16; automatic tuning off and on", "Slowest vs typical task (T6)"],
+  ["Strong and weak scaling (P3)", "1, 2, 3 laptops; full month; 1/3, 2/3 and 3/3 of it", "Speedup, efficiency, Karp–Flatt (T2–T4)"],
+  ["Computing vs network time (P3)", "Every cluster run", "Task time vs time spent sending and waiting for data (T5)"],
+  ["Fault tolerance (P3)", "Stop PC-2 halfway through the session step", "Extra time; identical output (T7–T8)"],
+], [28, 40, 32], "Table 10. Experiment plan (each setting: 1 warm-up + 5 runs, median)"));
 body.push(...table([
   ["Dates", "Work", "Owner"],
   ["30 Nov – 7 Dec", "Design, baseline, Spark job, tests, profiling, this report; design review", "All"],
-  ["8 – 14 Dec", "Thread scaling, partitioning, race demo, UDF vs built-in, skew/salting; progress report", "M1: race, UDF · M2: partitioning, skew · M3: benchmarks, metrics, plots"],
-  ["15 – 21 Dec", "3-laptop cluster, strong/weak scaling, fault runs, dashboard, final report, demo", "M2: cluster, faults · M3: scaling, dashboard · M1: correctness, report"],
-], [16, 50, 34], "Table 10. Work plan and division of work (Git history records contributions)"));
+  ["8 – 14 Dec", "One-computer experiments (threads, grouping, shared variable, Python functions, salting); progress report", "M1: shared variable, Python functions · M2: grouping, salting · M3: benchmarks, metrics, plots"],
+  ["15 – 21 Dec", "Three-laptop cluster, scaling and failure runs, dashboard, final report, demonstration", "M2: cluster, failures · M3: scaling, dashboard · M1: correctness, report"],
+], [16, 50, 34], "Table 11. Work plan and division of work (Git history records each member's contributions)"));
 
 // References
 body.push(H1("References and Acknowledgements"));
