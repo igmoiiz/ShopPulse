@@ -61,7 +61,13 @@ Keep every node on the same Git commit (`git pull` on all three before a run).
 ```bash
 sudo mkdir -p /data/shoppulse && sudo chown $USER /data/shoppulse
 ```
-Copy `2019-Oct.csv`, `sample.csv` and the subsets (`scripts/make_subsets.py`) from PC-1, e.g.
+Make the weak-scaling subsets once on PC-1 (first 1/3 and 2/3 of the rows; 3/3 is the whole file):
+```bash
+python scripts/make_subsets.py --input /data/shoppulse/2019-Oct.csv --fraction 0.3333333 --out /data/shoppulse/subset_1of3.csv
+python scripts/make_subsets.py --input /data/shoppulse/2019-Oct.csv --fraction 0.6666667 --out /data/shoppulse/subset_2of3.csv
+cp /data/shoppulse/2019-Oct.csv /data/shoppulse/subset_3of3.csv
+```
+Copy `2019-Oct.csv`, `sample.csv` and the three subsets from PC-1, e.g.
 `scp /data/shoppulse/*.csv pc2:/data/shoppulse/`, then check that the copies are identical:
 ```bash
 for h in pc1 pc2 pc3; do ssh $h "sha256sum /data/shoppulse/*.csv"; done
