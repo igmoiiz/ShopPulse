@@ -40,10 +40,13 @@ ASSUMED = {
 
 
 def medians(impl, dataset, master=""):
-    """Median of every numeric column over the matching rows of timings.csv."""
+    """Median of every numeric column over the matching Part 1 rows of timings.csv.
+
+    Only part 1 rows: later parts append runs with the same settings to the same file.
+    """
     with open(ROOT / "results" / "timings.csv", encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f)
-                if r["impl"] == impl and r["dataset"] == dataset and r["master"] == master]
+                if r["part"] == "1" and r["impl"] == impl and r["dataset"] == dataset and r["master"] == master]
     if not rows:
         sys.exit(f"no rows for {impl} {dataset} {master}")
     result = {"runs": len(rows)}
@@ -173,29 +176,29 @@ def draw_profile(base, parse, s1, serial_s):
 
 
 def draw_prediction(f_profile, s_pilot, rows):
-    fig, (left, right) = plt.subplots(1, 2, figsize=(7.4, 3.0))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(6.4, 2.25))
     threads = [1, 2, 4, 8]
     left.plot(threads, threads, "k:", label="ideal")
-    left.plot(threads, [amdahl(f_profile, min(p, 4)) for p in threads], "o-", label=f"Amdahl, f = {f_profile:.2f} (profile)")
+    left.plot(threads, [amdahl(f_profile, min(p, 4)) for p in threads], "o-", label=f"Amdahl, f = {f_profile:.2f}")
     left.plot(threads, [r["speedup"] for r in rows if r["scenario"].startswith("single")], "s--",
-              label="model with measured task slowdown")
-    left.plot([2], [s_pilot], "r*", markersize=11, label="measured pilot local[2]")
-    left.set_xlabel("task threads (4 physical cores)")
-    left.set_ylabel("speedup vs local[1]")
-    left.set_title("(a) one node, 10% subset", fontsize=10)
+              label="model with task slowdown")
+    left.plot([2], [s_pilot], "r*", markersize=11, label="measured trial, 2 threads")
+    left.set_xlabel("threads (4 physical cores)", fontsize=11)
+    left.set_ylabel("speedup vs 1 thread", fontsize=11)
+    left.set_title("(a) one computer, 10% of the data", fontsize=12)
     left.set_xticks(threads)
-    left.legend(fontsize=7.5)
+    left.legend(fontsize=8)
 
     nodes = [1, 2, 3]
     right.plot(nodes, nodes, "k:", label="ideal")
     for name in ASSUMED["bandwidth_MBps"]:
         points = [r["speedup"] for r in rows if r["scenario"].endswith(name)]
         right.plot(nodes, points, "o-", label=name)
-    right.set_xlabel("nodes (4 cores each, assumed)")
-    right.set_ylabel("speedup vs 1 node")
-    right.set_title("(b) cluster, full October file", fontsize=10)
+    right.set_xlabel("laptops (4 cores each, assumed)", fontsize=11)
+    right.set_ylabel("speedup vs 1 laptop", fontsize=11)
+    right.set_title("(b) cluster, full month", fontsize=12)
     right.set_xticks(nodes)
-    right.legend(fontsize=7.5)
+    right.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(HERE / "fig_prediction.png", dpi=200)
     plt.close(fig)
