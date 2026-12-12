@@ -315,8 +315,8 @@ body.push(B("**Part 3 (cluster):** 1, 2, 3 laptops (strong and weak scaling); co
 body.push(H2("Who does what"));
 body.push(...table([
   ["Member", "Owns"],
-  ["Abdul Moaiz (233507)", "Baseline, parsing and cleaning, tests, correctness; race demo and UDF experiment"],
-  ["Abdullah Nadeem (233577)", "Spark job, partitioning and skew experiments, cluster setup, fault tolerance"],
+  ["Abdul Moaiz (233507)", "Spark job, partitioning and skew experiments, cluster setup, fault tolerance"],
+  ["Abdullah Nadeem (233577)", "Baseline, parsing and cleaning, tests, correctness, race demo and UDF experiment"],
   ["Shah Abdullah (233585)", "Benchmark scripts, metrics and plots, dashboard, putting the reports together"],
 ], [30, 70]));
 body.push(P("The viva is individual, so **each of us must be able to explain all of it**, not only our own part."));

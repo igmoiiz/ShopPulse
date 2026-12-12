@@ -114,8 +114,8 @@ body.push(
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 500 }, children: runs("Parallel and Distributed Computing (CS-426), BSCS-VII") }),
   ...table([
     ["Member", "Name", "Roll No", "Main responsibility"],
-    ["M1", "Abdul Moaiz", "233507", "Baseline, parsing/cleaning, tests, race demo, UDF experiment"],
-    ["M2", "Abdullah Nadeem", "233577", "Spark job, partitioning and skew experiments"],
+    ["M1", "Abdul Moaiz", "233507", "Spark job, partitioning and skew experiments"],
+    ["M2", "Abdullah Nadeem", "233577", "Baseline, parsing/cleaning, tests, race demo, UDF experiment"],
     ["M3", "Shah Abdullah", "233585", "Benchmark harness, metrics, plots, report"],
   ], [8, 26, 14, 52]),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 400, after: 60 }, children: runs("Submitted: 14 December 2026") }),
@@ -170,7 +170,7 @@ const skewCut = skew(1) && skew(16) && skew(1).shuffle_skew && skew(16).shuffle_
 const udfRatio = (p) => (udf("udf", p) && udf("builtin", p) ? udf("udf", p).total_s / udf("builtin", p).total_s : undefined);
 body.push(H1("5. Load Balancing: Partitioning, Skew and UDFs"));
 body.push(P(`**Session partitioning** (local[4], 48 partitions): no explicit partitioning (each session analysis does its own groupBy shuffle) ${get(strat("none"), "total_s")} s, **hash on user_session ${get(strat("hash"), "total_s")} s**, range ${get(strat("range"), "total_s")} s. Hash moves more bytes (${MB(strat("hash"))} MB vs ${MB(strat("none"))} MB, because whole rows are shuffled while groupBy first combines rows inside each task) but shuffles once, caches the result and reuses it for both session analyses, so it is still the fastest. Range partitioning needs an extra sampling job to choose the boundaries and was the slowest.`));
-body.push(P(`**Number of partitions:** fastest ${best ? best.partitions : MISSING} (${get(best, "total_s")} s), slowest ${worst ? worst.partitions : MISSING} (${get(worst, "total_s")} s). On one 4-core node with 4.2 M rows, every extra task adds scheduling work and every map task writes one shuffle block per partition, so fewer, larger partitions win; 200 was slower than 400 in all five runs, which we cannot yet explain. For Part 3 we keep 48: the full file is 10× larger and the cluster has 3× the cores, so 4–8 partitions would give too few tasks to balance three machines, and a task retried after a worker failure would be very large.`));
+body.push(P(`**Number of partitions:** fastest ${best ? best.partitions : MISSING} (${get(best, "total_s")} s), slowest ${worst ? worst.partitions : MISSING} (${get(worst, "total_s")} s). On one 4-core node with 4.2 M rows, every extra task adds scheduling work and every map task writes one shuffle block per partition, so fewer, larger partitions win. The median for 200 was higher than for 400, but the individual runs overlap, so we draw no conclusion from that difference. For Part 3 we keep 48: the full file is 10× larger and the cluster has 3× the cores, so 4–8 partitions would give too few tasks to balance three machines, and a task retried after a worker failure would be very large.`));
 body.push(...figure("fig_partitioning.png", 6.0, "Figure 2. Session partitioning strategies and partition-count sweep (local[4], median of 5)."));
 body.push(...table([
   ["Salt K", "AQE", "Median time (s)", "Max ÷ median task time, join stage", "Shuffle written (MB)"],
