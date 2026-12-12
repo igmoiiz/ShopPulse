@@ -7,7 +7,7 @@
 ## Regenerate
 ```bash
 python report/part1/predict.py     # medians from results/timings.csv -> numbers.json, predictions.csv, fig_profile/prediction.png
-python report/part1/diagrams.py    # fig_architecture.png, fig_dataflow.png
+python report/part1/diagrams.py    # fig_architecture.png, fig_taskgraph.png, fig_pcam.png
 npm install docx@9.5.1             # once, in any folder; report tooling only (not a project dependency)
 node report/part1/build_report.js .           # -> CCP_Part1_Design_Report.docx
 node report/part1/build_viva.js .             # -> Viva_Understanding.docx
