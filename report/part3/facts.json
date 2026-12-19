@@ -1,0 +1,6 @@
+{
+  "_sources": "tests_passed: pytest -q on 19 Dec 2026; equivalence: tests/test_equivalence.py on data/sample.csv. Fill the rest after the cluster runs: network (router model and band), spark_version (pip show pyspark on the laptops), kill_after_s and kill_stage (KILL_AFTER in run_part3.sh and the stage seen in the Spark UI), cluster_runs_identical (count of compare_ok = 1 in Part 3 rows).",
+  "tests_passed": 72,
+  "equivalence": "IDENTICAL",
+  "spark_version": "4.3.0"
+}

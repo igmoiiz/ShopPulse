@@ -11,7 +11,8 @@ DATA=$DATA_DIR
 CORES=${CORES:-4}            # SPARK_WORKER_CORES (cluster/spark-env.sh)
 KILL_AFTER=${KILL_AFTER:-60} # TODO(verify): pick from a 3-node run so the kill hits the session stage
 MASTER="spark://$MASTER_HOST:7077"
-BENCH="python scripts/run_bench.py --impl spark --part 3 --master $MASTER --cores-per-node $CORES --event-log --skip-done"
+# Driver 2g (spark-defaults.conf): pc1 has 7.5 GB and also runs a 4g executor; run_bench.py's default is 4g.
+BENCH="python scripts/run_bench.py --impl spark --part 3 --master $MASTER --cores-per-node $CORES --driver-memory 2g --event-log --skip-done"
 HOSTS=(pc1 pc2 pc3)
 
 # Start exactly the first N workers (pc1 first: it also runs the driver).

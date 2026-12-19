@@ -40,15 +40,15 @@ def threads(master):
     return int(master[master.index("[") + 1:-1])
 
 
-def summarise(rows):
+def summarise(rows, config=CONFIG, medians=MEDIANS):
     """Group runs by configuration; return one dict per configuration with the medians."""
     groups = {}
     for row in rows:
-        groups.setdefault(tuple(row[c] for c in CONFIG), []).append(row)
+        groups.setdefault(tuple(row[c] for c in config), []).append(row)
     summary = []
     for key, runs in groups.items():
-        entry = dict(zip(CONFIG, key), runs=len(runs))
-        for col in MEDIANS:
+        entry = dict(zip(config, key), runs=len(runs))
+        for col in medians:
             values = [float(r[col]) for r in runs if r.get(col, "") != ""]
             entry[col] = round(statistics.median(values), 3) if values else ""
         summary.append(entry)
