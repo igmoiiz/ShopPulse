@@ -17,14 +17,20 @@ sudo apt install -y openjdk-21-jdk-headless python3-venv git openssh-server curl
 java -version            # must be 21 on every node
 python3 --version        # must be the same minor version on every node
 ```
-Create the same user on all three laptops (e.g. `shoppulse`) so `$HOME` is identical.
+Every laptop needs the **same user name** (the one PC-1 already uses), so `$HOME` and every path are identical.
+If a laptop has a different user: `sudo adduser <pc1-user-name>`, log in as that user and do everything below as them.
 
 ## 2. Network
 
 1. Connect all three laptops to one **private** router (5 GHz Wi-Fi or Ethernet; a phone hotspot also
    works but is slower). Campus Wi-Fi often blocks laptop-to-laptop traffic.
 2. Give each laptop a fixed address (router "DHCP reservation", or a static IP in Ubuntu settings).
-3. Add the names on **every** laptop:
+   Find it with `hostname -I`.
+3. Name each laptop after its role, so Spark advertises a name the others can resolve:
+   ```bash
+   sudo hostnamectl set-hostname pc2      # pc1 / pc2 / pc3
+   ```
+4. Add the names on **every** laptop:
    ```bash
    sudo nano /etc/hosts
    # add, with your real addresses:
@@ -32,8 +38,8 @@ Create the same user on all three laptops (e.g. `shoppulse`) so `$HOME` is ident
    192.168.1.12 pc2
    192.168.1.13 pc3
    ```
-   Do not leave a `127.0.1.1 pc1` line for the laptop's own name: Spark would then listen on localhost only.
-4. Check: `ping -c 3 pc2` from PC-1, and so on.
+   Delete the `127.0.1.1 <old name>` line (and do not add `127.0.1.1 pc2`): Spark would then listen on localhost only.
+5. Check: `ping -c 3 pc2` from PC-1, and so on.
 
 ## 3. Firewall
 
@@ -65,10 +71,11 @@ Make the weak-scaling subsets once on PC-1 (first 1/3 and 2/3 of the rows; 3/3 i
 ```bash
 python scripts/make_subsets.py --input /data/shoppulse/2019-Oct.csv --fraction 0.3333333 --out /data/shoppulse/subset_1of3.csv
 python scripts/make_subsets.py --input /data/shoppulse/2019-Oct.csv --fraction 0.6666667 --out /data/shoppulse/subset_2of3.csv
-cp /data/shoppulse/2019-Oct.csv /data/shoppulse/subset_3of3.csv
+ln -s 2019-Oct.csv /data/shoppulse/subset_3of3.csv     # 3/3 is the whole file: a link saves 5.7 GB
 ```
-Copy `2019-Oct.csv`, `sample.csv` and the three subsets from PC-1, e.g.
-`scp /data/shoppulse/*.csv pc2:/data/shoppulse/`, then check that the copies are identical:
+Copy `2019-Oct.csv`, `sample.csv` and the first two subsets from PC-1 (by USB or
+`scp /data/shoppulse/{2019-Oct,sample,subset_1of3,subset_2of3}.csv pc2:/data/shoppulse/`), make the same
+`subset_3of3.csv` link on each worker, then check that the copies are identical:
 ```bash
 for h in pc1 pc2 pc3; do ssh $h "sha256sum /data/shoppulse/*.csv"; done
 ```
