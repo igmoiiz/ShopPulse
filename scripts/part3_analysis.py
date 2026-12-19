@@ -166,7 +166,7 @@ def main():
     table = scaling_table(summary)
     if table:
         write_csv(table, RESULTS / "part3_scaling.csv")
-    with open(RESULTS / "part3_targets.json", "w", encoding="utf-8") as f:
+    with open(RESULTS / "part3_targets.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump(targets(summary, rows), f, indent=1)
     print("wrote", RESULTS / "part3_targets.json")
     plot_scaling(table)

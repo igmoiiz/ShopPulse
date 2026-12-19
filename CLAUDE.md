@@ -580,7 +580,7 @@ Live progress during the demo is shown in the Spark UI (http://pc1:4040), not th
 | M2 — Abdullah Nadeem (233577) | Baseline, parsing/cleaning, tests, correctness, Part 2 experiments 8.3–8.4 |
 | M3 — Shah Abdullah (233585) | Benchmark harness, event-log parsing, metrics and plots, dashboard, report assembly |
 
-Every member must be able to explain the whole system. Contribution statement in Part 3 is backed by Git history.
+Every member must be able to explain the whole system. The Part 3 contribution statement is a role split (all commits come from one account, agreed with the instructor).
 
 ---
 
