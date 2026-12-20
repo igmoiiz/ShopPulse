@@ -3,6 +3,7 @@
 Reads the Part 3 rows of results/timings.csv (written by scripts/run_part3.sh) and writes:
   results/part3_summary.csv    one row per configuration (median of its timed runs)
   results/part3_scaling.csv    strong and weak scaling: speedup, efficiency, Karp-Flatt, shuffle share
+  results/part3_laws.csv       Amdahl, Gustafson and Karp-Flatt next to the measured speedups
   results/part3_targets.json   the Part 1 targets T2-T5, T7, T8 as measured (missing ones are left out)
   results/plots/fig_scaling.png   strong-scaling speedup and weak-scaling run time vs nodes
   results/plots/fig_cluster.png   task time split (compute vs shuffle) and run time with/without a failure
@@ -31,7 +32,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from scripts.metrics import efficiency, karp_flatt, speedup  # noqa: E402
+from scripts.metrics import amdahl, efficiency, gustafson, karp_flatt, shuffle_time, speedup  # noqa: E402
 from scripts.plots import save, summarise, write_csv  # noqa: E402
 
 RESULTS = ROOT / "results"
@@ -39,6 +40,7 @@ RESULTS = ROOT / "results"
 CONFIG = ["part", "impl", "dataset", "nodes", "failure"]
 MEDIANS = ["total_s", "read_clean_s", "analyses_s", "compute_s", "shuffle_wait_s", "shuffle_write_s", "shuffle_bytes", "task_skew", "shuffle_skew"]
 NODES = [1, 2, 3]
+CORES = 4  # task threads per machine
 
 
 def load(path):
@@ -90,6 +92,44 @@ def scaling_table(summary):
     return table
 
 
+def serial_seconds(s):
+    """Time of a one-machine run in which the cores do no task work: run time - task time / cores."""
+    return s["total_s"] - s["compute_s"] / CORES
+
+
+def laws_table(summary, bandwidths_mbps):
+    """What the speedup laws allow and what was measured, with one machine as the unit (N = 1).
+
+    Amdahl uses the serial fraction f of the full file on one machine, Gustafson the one of 1/3 of the file.
+    The network version adds T_comm / T(1) to Amdahl's denominator, for the slowest and fastest measured link.
+    """
+    s1 = one(summary, impl="spark", dataset="oct", nodes=1, failure=0)
+    w1 = one(summary, impl="spark", dataset="oct_1of3", nodes=1, failure=0)
+    if not s1 or not w1:
+        return []
+    f_strong = serial_seconds(s1) / s1["total_s"]
+    f_weak = serial_seconds(w1) / w1["total_s"]
+    table = []
+    for n in NODES:
+        s = one(summary, impl="spark", dataset="oct", nodes=n, failure=0)
+        w = one(summary, impl="spark", dataset=f"oct_{n}of3", nodes=n, failure=0)
+        if not s or not w:
+            continue
+        row = {"nodes": n, "serial_s_full": round(serial_seconds(s1), 1), "serial_s_third": round(serial_seconds(w1), 1),
+               "f_strong": round(f_strong, 4), "f_weak": round(f_weak, 4),
+               "amdahl": round(amdahl(f_strong, n), 3), "amdahl_net_slow": "", "amdahl_net_fast": "",
+               "measured_strong": round(speedup(s1["total_s"], s["total_s"]), 3),
+               "gustafson": round(gustafson(f_weak, n), 3),
+               "measured_scaled": round(n * w1["total_s"] / w["total_s"], 3),
+               "karp_flatt": round(karp_flatt(speedup(s1["total_s"], s["total_s"]), n), 3) if n > 1 else ""}
+        if bandwidths_mbps:
+            for name, mbps in (("amdahl_net_slow", min(bandwidths_mbps)), ("amdahl_net_fast", max(bandwidths_mbps))):
+                comm = shuffle_time(s["shuffle_bytes"], n, mbps * 1e6)
+                row[name] = round(1 / (1 / amdahl(f_strong, n) + comm / s1["total_s"]), 3)
+        table.append(row)
+    return table
+
+
 def targets(summary, rows):
     """Measured values for the Part 1 targets; a target whose runs are missing is left out."""
     out = {}
@@ -118,7 +158,7 @@ def targets(summary, rows):
     return out
 
 
-def plot_scaling(table):
+def plot_scaling(table, laws=()):
     strong = [r for r in table if r["kind"] == "strong" and r["speedup_vs_1node"] != ""]
     weak = [r for r in table if r["kind"] == "weak"]
     if len(strong) < 2 and len(weak) < 2:
@@ -126,6 +166,8 @@ def plot_scaling(table):
     fig, (left, right) = plt.subplots(1, 2, figsize=(9, 3.4))
     left.plot([r["nodes"] for r in strong], [r["speedup_vs_1node"] for r in strong], "o-", label="measured")
     left.plot(NODES, NODES, ":", color="grey", label="ideal (S = nodes)")
+    if laws:
+        left.plot([r["nodes"] for r in laws], [r["amdahl"] for r in laws], "--", color="tab:green", label="Amdahl's law")
     left.set(xlabel="worker nodes (4 cores each)", ylabel="speedup vs 1 node", xticks=NODES)
     left.legend()
     right.plot([r["nodes"] for r in weak], [r["total_s"] for r in weak], "o-", label="measured")
@@ -172,7 +214,12 @@ def main():
     with open(RESULTS / "part3_targets.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump(targets(summary, rows), f, indent=1)
     print("wrote", RESULTS / "part3_targets.json")
-    plot_scaling(table)
+    with_network = RESULTS / "network.csv"
+    links = list(csv.DictReader(open(with_network, encoding="utf-8"))) if with_network.exists() else []
+    laws = laws_table(summary, [float(r["bandwidth_MBps"]) for r in links])
+    if laws:
+        write_csv(laws, RESULTS / "part3_laws.csv")
+    plot_scaling(table, laws)
     plot_cluster(summary)
 
 

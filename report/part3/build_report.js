@@ -113,6 +113,10 @@ const predCluster = (n) => pred.find((r) => r.scenario.startsWith("cluster") && 
 const T = F1.targets || {};
 const strong = (n) => SCALING.find((r) => r.kind === "strong" && r.nodes === String(n));
 const weak = (n) => SCALING.find((r) => r.kind === "weak" && r.nodes === String(n));
+const LAWS = readCsv(path.join(RESULTS, "part3_laws.csv"));
+const law = (n) => LAWS.find((r) => r.nodes === String(n)) || {};
+const local1 = P2.find((r) => r.experiment === "main" && r.master === "local[1]" && r.dataset === "subset10") || {};
+const fThreads = (local1.total_s - local1.compute_s) / local1.total_s;  // serial fraction of the one thread run (Part 2)
 const node = (name) => HW.find((r) => r.node === name) || {};
 const p2 = (match) => P2.find((s) => Object.entries(match).every(([k, v]) => s[k] === v));
 const skew1 = p2({ experiment: "skew", salt: "1", aqe: "0" }), skew16 = p2({ experiment: "skew", salt: "16", aqe: "0" });
@@ -165,7 +169,7 @@ body.push(H1("2. Why ShopPulse Is a Complex Computing Problem"));
 body.push(P("The brief asks for a Complex Computing Problem (CCP): a problem with no single obvious solution, with requirements that pull against each other, and that needs deep knowledge and analysis to solve. Table 1 shows how ShopPulse has each of these attributes and where the report gives the evidence. The conflict the brief names for the retail domain, **partition independence against globally correct results**, is the center of our design. Parallel speed needs partitions that work alone, while correct answers need all events of one session and all partial totals of one key to meet in one place."));
 body.push(...table([
   ["CCP attribute", "How it appears in ShopPulse", "Evidence"],
-  ["Depth of knowledge", "Needs parallel algorithm design (PCAM), shared and distributed memory, the shuffle, lineage based recovery, performance laws (Amdahl, Gustafson, Karp Flatt) and exact integer arithmetic", "Sections 3, 8, 9"],
+  ["Depth of knowledge", "Needs parallel algorithm design (PCAM), shared and distributed memory, the shuffle, lineage based recovery, the laws of speedup (Amdahl, Gustafson, Karp Flatt) and exact integer arithmetic", "Sections 3, 8, 9"],
   ["Conflicting requirements", "Speed against exactness (integers only, no floating point), speed against fault tolerance (Spark's recovery costs time), more partitions for balance against more overhead, salting against extra shuffle data, regrouping sessions once for less computing against sending less data over a slow network", "Sections 3, 6, 8, 10"],
   ["Depth of analysis, no obvious solution", "Three designs were compared (hand written MPI, Spark by session, Spark by time). Session questions cannot be split by time without cutting sessions. Every choice was checked by measurement rather than assumed", "Part 1, Section 3"],
   ["Unfamiliar issues", "Hot keys (one category holds about a third of the rows), very long bot sessions, malformed lines that the two programs must count the same way, a task run twice after a failure, a home Wi-Fi network far slower than planned", "Sections 5, 6, 8, 9"],
@@ -255,7 +259,6 @@ body.push(...table([
 ], [12, 9, 11, 12, 12, 12, 9, 12, 11], `Table 6. Strong scaling, full October, medians of five runs (baseline on PC-1: ${num(baselineS)} s). Shuffle share is the part of all task time spent waiting for or writing shuffle data.`));
 body.push(P(`Three machines finished the month in **${num(TG.T3_three_node_s)} s**. This is a speedup of ${num(TG.T2_strong_speedup, 2)} against one machine and ${num(TG.speedup_3node_vs_baseline, 2)} against the baseline, where a value below 1 means slower. Part 1 predicted ${num(predCluster(3).predicted_s)} s and a speedup of ${num(predCluster(3).speedup, 2)}×. Those predictions were made from measurements on the Windows test PC with a hard disk, and the baseline there took ${num(fullBaselineP1)} s instead of ${num(baselineS)} s, so the cluster machines start from a different point.`));
 body.push(P(`**The computing part scales, the exchange does not.** The two middle columns of Table 6 separate the job into two parts. Reading and cleaning needs no network, and it fell from ${num(strong(1)?.read_clean_s)} s to ${num(strong(3)?.read_clean_s)} s, a speedup of ${num(readSpeedup, 2)} on three machines (${pct(readSpeedup / 3)} efficiency). The analyses must exchange data, and they grew from ${num(strong(1)?.analyses_s)} s to ${num(strong(3)?.analyses_s)} s. The time won in the first part was lost in the second. On one machine the exchange stays inside the computer and costs almost nothing.`));
-body.push(P(`**Karp Flatt metric.** The value is above 1 for two and three machines (${num(strong(2)?.karp_flatt, 2)} and ${num(strong(3)?.karp_flatt, 2)}). A real serial fraction cannot be larger than 1, so the limit here is not serial work in the sense of Amdahl's law. It is overhead that appears only when a second machine joins, which is the network.`));
 body.push(P(`**Spread of the runs.** On one machine the five runs took 279 to 291 s. On three machines they took 197 to 365 s, and on two machines 314 to 599 s. The same program on the same data varies this much only when the Wi-Fi is involved, so its changing speed is the most likely reason. The best run on three machines (197 s) was 1.45× faster than one machine, which shows what is possible when the network is in a good moment, but we report the median.`));
 body.push(H2("8.3 Weak scaling: one third of the month per machine"));
 body.push(...table([
@@ -263,10 +266,27 @@ body.push(...table([
   ...[1, 2, 3].map((n) => [String(n), `${n}/3 of October`, num(weak(n) && weak(n).total_s), num(weak(n) && weak(n).efficiency, 2), pct(weak(n) && weak(n).shuffle_share, 1)]),
 ], [12, 22, 20, 26, 20], "Table 7. Weak scaling. Efficiency = time on 1 machine with 1/3 ÷ time on n machines with n/3 (1.0 is ideal)."));
 body.push(P(`With perfect weak scaling the time would stay at ${num(weak(1)?.total_s, 0)} s. It rose to ${num(weak(3)?.total_s, 0)} s, an efficiency of ${pct(weak(3)?.efficiency)}. Again the two parts behave differently. Reading and cleaning stayed almost flat (${num(weak(1)?.read_clean_s)} s, ${num(weak(2)?.read_clean_s)} s and ${num(weak(3)?.read_clean_s)} s), close to what Gustafson's law promises. The analyses grew from ${num(weak(1)?.analyses_s)} s to ${num(weak(3)?.analyses_s)} s, because more machines mean more data that has to cross the Wi-Fi.`));
-body.push(...figure(path.join(RESULTS, "plots", "fig_scaling.png"), 6.0, "Figure 3. Left, strong scaling speedup against the ideal line. Right, weak scaling run time (ideal is flat)."));
+body.push(...figure(path.join(RESULTS, "plots", "fig_scaling.png"), 6.0, "Figure 3. Left, strong scaling speedup against the ideal line and the limit of Amdahl's law (Section 8.5). Right, weak scaling run time (ideal is flat)."));
 body.push(H2("8.4 Computing versus communication"));
 body.push(P(`Spark's event logs split the time of every task into computing and shuffle work (waiting for data from other machines and writing data for them). With three machines ${pct(TG.T5_shuffle_share, 1)} of all task time was shuffle work (target T5 at most ${T.shuffle || MISSING}%). The Part 1 model, T_comm = n·α + B·(N − 1)/N·β, predicted ${pct(predCluster(3).shuffle_share)} of the run time. The model counts wall time while the event log counts summed task time, so the two are close but not the same measure. The amount of data was predicted well. For three machines the model says that two thirds of the ${num(strong(3)?.shuffle_mb, 0)} MB must cross the network, which is ${num(strong(3)?.shuffle_mb * 2 / 3, 0)} MB, and the event logs show 381 to 396 MB. The speed was the wrong assumption. At the 37.5 MB/s of Part 1 this data needs about ${num(strong(3)?.shuffle_mb * 2 / 3 / 37.5, 0)} s, but at the measured ${num(net("pc2").bandwidth_MBps)} to ${num(net("pc3").bandwidth_MBps)} MB/s it needs ${num(strong(3)?.shuffle_mb * 2 / 3 / net("pc3").bandwidth_MBps, 0)} to ${num(strong(3)?.shuffle_mb * 2 / 3 / net("pc2").bandwidth_MBps, 0)} s, the same order as the time we lost.`));
 body.push(...figure(path.join(RESULTS, "plots", "fig_cluster.png"), 6.0, "Figure 4. Left, summed task time split into computing and shuffle work. Right, run time on three machines with and without a failure."));
+
+// Laws of speedup
+body.push(H2("8.5 The laws of speedup"));
+body.push(P("The laws of speedup say how fast a parallel program can become at best. Comparing them with the measurements shows what really limits the system. N is the number of machines, T(N) the run time on N machines, and f the **serial fraction**, the share of the work that cannot be divided. One machine with its four threads is the unit, so T(1) is the Spark run on PC-1."));
+body.push(B("**Speedup and efficiency:** S(N) = T(1) / T(N) and E(N) = S(N) / N."));
+body.push(B("**Amdahl's law** (same data, more machines): S(N) = 1 / (f + (1 − f) / N). However many machines are added, the speedup never exceeds 1 / f."));
+body.push(B("**Gustafson's law** (data grows with the machines): S(N) = N − f · (N − 1). It fits weak scaling, where the serial part stays the same while the parallel work grows."));
+body.push(B("**Karp Flatt metric:** e = (1 / S − 1 / N) / (1 − 1 / N). It calculates the serial fraction back from a measured speedup. If e grows with N or is very large, the limit is overhead and not serial code."));
+body.push(B("**Amdahl's law with network cost:** S(N) = 1 / (f + (1 − f) / N + T_comm(N) / T(1)), with T_comm(N) = B · (N − 1) / N ÷ bandwidth, where B is the exchanged data."));
+body.push(P(`**The serial fraction.** On one machine we subtract the time that the four cores spend on tasks from the run time. What remains is planning, waiting for the last task of a step, collecting and writing. This gives ${num(law(1).serial_s_full)} s for the full month (f = ${num(law(1).f_strong, 3)}) and also ${num(law(1).serial_s_third)} s for one third of the month (f = ${num(law(1).f_weak, 3)}). The serial time does not grow with the data, which is exactly what Gustafson's law assumes.`));
+body.push(...table([
+  ["Machines", "Amdahl limit", "Amdahl with network", "Measured (strong)", "Gustafson limit", "Measured (weak, scaled)", "Karp Flatt e"],
+  ...[1, 2, 3].map((n) => [String(n), num(law(n).amdahl, 2), n === 1 ? "1.00" : `${num(law(n).amdahl_net_slow, 2)} to ${num(law(n).amdahl_net_fast, 2)}`,
+    num(law(n).measured_strong, 2), num(law(n).gustafson, 2), num(law(n).measured_scaled, 2), n === 1 ? "n/a" : num(law(n).karp_flatt, 2)]),
+], [12, 13, 17, 15, 14, 16, 13], "Table 8. Speedup allowed by the laws and speedup measured (results/part3_laws.csv). The network column uses the slowest and the fastest measured link. Scaled speedup = N × weak scaling efficiency."));
+body.push(P(`**What the laws tell us.** With f = ${num(law(1).f_strong, 3)}, Amdahl's law allows ${num(law(3).amdahl, 2)}× on three machines and at most ${num(1 / law(1).f_strong, 0)}× on any number of machines, so the serial part is not what stopped us. The classic law has no term for communication. When the measured network is added, the limit for three machines falls to between ${num(law(3).amdahl_net_slow, 2)}× and ${num(law(3).amdahl_net_fast, 2)}×, much closer to the ${num(law(3).measured_strong, 2)}× we measured. The rest comes from things the model leaves out, such as the shared Wi-Fi, which both laptops use at the same time, and tasks that wait for the slowest transfer. The Karp Flatt values (${num(law(2).karp_flatt, 2)} and ${num(law(3).karp_flatt, 2)}) confirm this. A real serial fraction cannot be larger than 1, so they can only come from added overhead.`));
+body.push(P(`**The same laws inside one computer.** In Part 2 the serial fraction was ${num(fThreads, 2)} for one thread. Amdahl's law then allows ${num(1 / (fThreads + (1 - fThreads) / 4), 2)}× with four threads, and we measured ${num(t1Speedup, 2)}×. Here the missing part is not the network but the memory and the disk that the threads share.`));
 
 // 8. Fault tolerance
 body.push(H1("9. Fault Tolerance"));
@@ -288,7 +308,7 @@ body.push(...table([
   ["T7", "Failure run finishes by itself, output identical", "n/a", TG.T7_failure_runs ? `${TG.T7_identical_runs} of ${TG.T7_failure_runs} identical` : MISSING,
     TG.T7_failure_runs ? (TG.T7_identical_runs === TG.T7_failure_runs ? "**met**" : "**not met**") : MISSING],
   ["T8", `Recovery overhead ≤ ${T.recovery || MISSING}% of a normal run`, "n/a", pct(TG.T8_recovery_share), verdict(TG.T8_recovery_share, (v) => v <= Number(T.recovery) / 100)],
-], [6, 40, 14, 22, 18], "Table 8. Targets from Part 1 compared with the measured medians"));
+], [6, 40, 14, 22, 18], "Table 9. Targets from Part 1 compared with the measured medians"));
 
 // 10. Discussion
 body.push(H1("11. Discussion and Limitations"));
@@ -308,7 +328,7 @@ body.push(...table([
   ["Abdul Moaiz (233507)", "Spark job, session partitioning and skew experiments, cluster setup and scripts, fault tolerance tests, repository and integration"],
   ["Abdullah Nadeem (233577)", "Sequential baseline, parsing and cleaning rules, test suite and correctness checks, shared variable demo, Python function experiment"],
   ["Shah Abdullah (233585)", "Benchmark harness, event log parsing, metrics and plots, dashboard, report assembly"],
-], [26, 74], "Table 9. Division of work"));
+], [26, 74], "Table 10. Division of work"));
 
 // References
 body.push(H1("References and Acknowledgements"));
