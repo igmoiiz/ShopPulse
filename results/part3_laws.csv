@@ -1,0 +1,4 @@
+nodes,serial_s_full,serial_s_third,f_strong,f_weak,amdahl,amdahl_net_slow,amdahl_net_fast,measured_strong,gustafson,measured_scaled,karp_flatt
+1,15.5,15.5,0.0539,0.1443,1.0,1.0,1.0,1.0,1.0,1.0,
+2,15.5,15.5,0.0539,0.1443,1.898,1.102,1.379,0.883,1.856,0.863,1.264
+3,15.5,15.5,0.0539,0.1443,2.708,1.141,1.578,0.958,2.711,1.125,1.065

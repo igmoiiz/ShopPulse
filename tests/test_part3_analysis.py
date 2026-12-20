@@ -1,5 +1,5 @@
 """scripts/part3_analysis.py on made-up timing rows (never written to results/)."""
-from scripts.part3_analysis import CONFIG, MEDIANS, scaling_table, targets
+from scripts.part3_analysis import CONFIG, MEDIANS, laws_table, scaling_table, targets
 from scripts.plots import summarise
 
 
@@ -38,3 +38,17 @@ def test_missing_runs_are_left_out():
     rows = [run("spark", "oct", 1, 300)]
     t = targets(summarise(rows, CONFIG, MEDIANS), rows)
     assert "T2_strong_speedup" not in t and "T8_recovery_share" not in t
+
+
+def test_speedup_laws():
+    rows = [run("spark", "oct", 1, 200, compute=720), run("spark", "oct", 3, 100),        # 200 - 720/4 = 20 s serial
+            run("spark", "oct_1of3", 1, 100, compute=320), run("spark", "oct_3of3", 3, 150)]  # 100 - 320/4 = 20 s serial
+    three = laws_table(summarise(rows, CONFIG, MEDIANS), [10.0, 20.0])[-1]
+    assert (three["f_strong"], three["f_weak"]) == (0.1, 0.2)
+    assert three["amdahl"] == 2.5                      # 1 / (0.1 + 0.9 / 3)
+    assert three["gustafson"] == 2.6                   # 3 - 0.2 * 2
+    assert three["measured_strong"] == 2.0             # 200 / 100
+    assert three["measured_scaled"] == 2.0             # 3 * 100 / 150
+    assert three["karp_flatt"] == 0.25                 # (1/2 - 1/3) / (1 - 1/3)
+    # 2 GB shuffled, 2/3 of it crosses the network: 133.3 s at 10 MB/s = 0.667 of the 200 s run
+    assert three["amdahl_net_slow"] == round(1 / (0.4 + 2000 * 2 / 3 / 10 / 200), 3)

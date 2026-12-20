@@ -34,6 +34,15 @@ Hashing all rows by session was the fastest way on one computer, but it exchange
 **Can partial totals still be correct when a session is spread over several blocks?**
 Yes. Each block makes a partial total for its part of the session. The shuffle brings all partial totals of one session together, and they are combined. Counts, minimum and maximum can be combined in any order.
 
+**What does Amdahl's law say about your system?**
+S(N) = 1 / (f + (1 - f) / N). Our serial time is 15.5 s of 287 s, so f = 0.054. The law allows 2.71 times on 3 machines and at most about 19 times on any number. We measured 0.96, so serial code is not the limit. The classic law ignores communication. With our network speed added, the limit is only 1.14 to 1.58.
+
+**And Gustafson's law?**
+S(N) = N - f(N - 1), for data that grows with the machines. For one third of the month f = 0.144, so the law allows 2.71 on 3 machines. We measured a scaled speedup of 1.13 (3 times the efficiency of 0.375). The serial time was 15.5 s for both data sizes, which is what Gustafson assumes.
+
+**Why do Amdahl and Gustafson both give 2.71 for 3 machines?**
+By chance. They use different serial fractions, because the same 15.5 s is a larger share of a shorter run.
+
 **What is Karp Flatt, and why is yours above 1?**
 It calculates the serial fraction back from the measured speedup. A real serial fraction is at most 1. Above 1 means that more machines made the job slower, so the cause is added overhead, here the network.
 
