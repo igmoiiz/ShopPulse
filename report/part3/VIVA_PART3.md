@@ -1,6 +1,49 @@
 # Viva guide, Part 3
 
-Read this together with `report/part1/Viva_Understanding.pdf` (basics) and the final report.
+Read this together with the final report. The Part 1 guide (Viva_Understanding) explains the basics in more detail.
+
+## The project in one minute
+
+ShopPulse reads one month of events of an online shop (views, carts, purchases) and answers six business questions: the sales funnel per category and per brand, sales per hour, figures per product, abandoned carts and bot sessions. A simple Python program gives the correct answers. Apache Spark does the same work on three machines, gives exactly the same files, and finishes even when one machine is lost.
+
+## Who is who in the cluster
+
+| Machine | What it is | Role |
+|---|---|---|
+| pc1 | Ubuntu laptop | Spark master, driver (the main program) and worker |
+| pc2 | Windows 11 laptop with WSL2 | Worker, stopped in the failure test |
+| pc3 | Virtual machine on a Windows 10 desktop PC | Worker |
+
+## Key words
+
+| Word | Meaning |
+|---|---|
+| Driver | The main program on pc1. It plans the job, hands out tasks and writes the result files |
+| Executor | The Spark process on each machine that runs tasks, four at a time |
+| Task | The work on one block of data. October has 43 blocks of 128 MB |
+| Stage | A group of tasks that can run without waiting for other data |
+| Shuffle | The exchange of data between machines, so that equal keys meet in one place |
+| Lineage | The recorded steps that made the data. Spark repeats them to rebuild lost data |
+| Serial fraction f | The share of the work that cannot be divided |
+
+## PCAM in our project
+
+| Step | What we did |
+|---|---|
+| Partitioning | Divide the data. The smallest task is one event line |
+| Communication | None while cleaning, then an exchange by key, then the results go to pc1 |
+| Agglomeration | Group the lines into 43 blocks and the keys into 48 partitions |
+| Mapping | A pool of tasks. Each of the 12 cores takes the next one when it is free |
+
+## The laws of speedup
+
+| Law | Formula | Our value for 3 machines |
+|---|---|---|
+| Speedup | S(N) = T(1) / T(N) | 287 / 299 = 0.96 |
+| Efficiency | E(N) = S(N) / N | 0.32 |
+| Amdahl (same data) | S(N) = 1 / (f + (1 - f) / N) | f = 0.054, limit 2.71 |
+| Gustafson (growing data) | S(N) = N - f(N - 1) | f = 0.144, limit 2.71 |
+| Karp Flatt | e = (1/S - 1/N) / (1 - 1/N) | 1.06, so overhead and not serial code |
 
 ## The numbers to know
 
