@@ -1,2 +1,9 @@
-part,impl,dataset,nodes,failure,runs,total_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_bytes,task_skew,shuffle_skew
-3,baseline,oct,1,0,5,373.46,,,,,,
+part,impl,dataset,nodes,failure,runs,total_s,read_clean_s,analyses_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_bytes,task_skew,shuffle_skew
+3,baseline,oct,1,0,5,373.46,,371.382,,,,,,
+3,spark,oct,1,0,5,286.92,145.806,140.76,1085.848,0.0,2.487,624011229.0,1.21,1.93
+3,spark,oct,2,0,5,324.825,101.461,222.714,2209.606,738.392,6.969,624009821.0,2.69,2.89
+3,spark,oct,3,0,5,299.376,58.471,241.306,2464.665,1245.393,4.231,624009901.0,9.67,9.67
+3,spark,oct_1of3,1,0,5,107.09,52.678,54.503,366.546,0.004,1.389,204632020.0,1.24,2.26
+3,spark,oct_2of3,2,0,5,248.153,63.724,184.791,1548.877,687.584,3.312,414576405.0,3.75,3.75
+3,spark,oct_3of3,3,0,5,285.675,59.653,213.561,2275.608,1071.348,5.381,624010834.0,9.76,9.76
+3,spark,oct,3,1,5,272.12,58.809,214.5,2134.591,663.751,3.339,625618252.0,2.45,3.62

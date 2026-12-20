@@ -109,6 +109,9 @@ One-line pitch: *5.7 GB (42 M events) of shopping clicks → business answers in
 
 ### 4.1 Cluster topology (Part 3)
 
+As built (20 Dec 2026): PC-1 is an Ubuntu laptop, PC-2 a Windows 11 laptop running Ubuntu in WSL2, PC-3 a Windows 10
+desktop running Ubuntu in one Hyper-V VM. Three separate physical machines. Results: `report/part3/`.
+
 ```
                 ┌──────────────────────────────────────────────┐
                 │ PC-1                                         │

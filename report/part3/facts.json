@@ -1,6 +1,11 @@
 {
-  "_sources": "tests_passed: pytest -q on 19 Dec 2026; equivalence: tests/test_equivalence.py on data/sample.csv. Fill the rest after the cluster runs: network (router model and band), spark_version (pip show pyspark on the laptops), kill_after_s and kill_stage (KILL_AFTER in run_part3.sh and the stage seen in the Spark UI), cluster_runs_identical (count of compare_ok = 1 in Part 3 rows).",
+  "_sources": "tests_passed: pytest -q on 20 Dec 2026 (before the cluster runs); equivalence: tests/test_equivalence.py on data/sample.csv; spark_version: python -c 'import pyspark' on pc2 and pc3, Spark log on pc1; network: router setup and Get-NetAdapter on the PC; kill_after_s: KILL_AFTER of run_part3.sh; kill_stage: Spark UI, 20 Dec 2026 21:33 (stages 10 and 12, submitted 16 s before pc2 was lost). cluster_runs_identical: Part 3 rows with compare_ok = 1 (20 of 20). Failure run details: scripts/parse_eventlog.py on the five event logs.",
   "tests_passed": 72,
   "equivalence": "IDENTICAL",
-  "spark_version": "4.3.0"
+  "spark_version": "4.3.0",
+  "network": "one home router, PC-1 and PC-2 over Wi-Fi and PC-3 over a 100 Mb/s network cable",
+  "kill_after_s": 105,
+  "kill_stage": "session step, the longest part of the job",
+  "cluster_runs_identical": "all 20",
+  "two_node_repeat": "The two machine runs of Table 6 were therefore made with a slower PC-2 than the others, and the step from two to three machines should not be read as exact."
 }

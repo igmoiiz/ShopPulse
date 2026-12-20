@@ -37,7 +37,7 @@ from scripts.plots import save, summarise, write_csv  # noqa: E402
 RESULTS = ROOT / "results"
 # Cluster runs share one master URL, so nodes and failure are part of what makes a configuration.
 CONFIG = ["part", "impl", "dataset", "nodes", "failure"]
-MEDIANS = ["total_s", "compute_s", "shuffle_wait_s", "shuffle_write_s", "shuffle_bytes", "task_skew", "shuffle_skew"]
+MEDIANS = ["total_s", "read_clean_s", "analyses_s", "compute_s", "shuffle_wait_s", "shuffle_write_s", "shuffle_bytes", "task_skew", "shuffle_skew"]
 NODES = [1, 2, 3]
 
 
@@ -75,7 +75,9 @@ def scaling_table(summary):
                    "karp_flatt": round(karp_flatt(speedup(t1["total_s"], s["total_s"]), n), 3) if t1 and n > 1 else "",
                    "speedup_vs_baseline": round(speedup(base["total_s"], s["total_s"]), 3) if base else "",
                    "shuffle_share": shuffle_share(s), "shuffle_mb": round(s["shuffle_bytes"] / 1e6, 1)
-                   if s["shuffle_bytes"] != "" else ""}
+                   if s["shuffle_bytes"] != "" else "",
+                   # Reading and cleaning needs no network, the analyses do: shown separately to find the limit.
+                   "read_clean_s": s["read_clean_s"], "analyses_s": s["analyses_s"]}
             table.append(row)
     for n in NODES:
         s, w1 = weak[n], weak[1]
@@ -83,7 +85,8 @@ def scaling_table(summary):
             table.append({"kind": "weak", "nodes": n, "total_s": s["total_s"], "speedup_vs_1node": "",
                           "efficiency": round(w1["total_s"] / s["total_s"], 3) if w1 else "",
                           "karp_flatt": "", "speedup_vs_baseline": "", "shuffle_share": shuffle_share(s),
-                          "shuffle_mb": round(s["shuffle_bytes"] / 1e6, 1) if s["shuffle_bytes"] != "" else ""})
+                          "shuffle_mb": round(s["shuffle_bytes"] / 1e6, 1) if s["shuffle_bytes"] != "" else "",
+                          "read_clean_s": s["read_clean_s"], "analyses_s": s["analyses_s"]})
     return table
 
 

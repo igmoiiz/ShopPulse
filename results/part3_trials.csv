@@ -1,0 +1,4 @@
+app_id,setting,app_s,compute_s,shuffle_wait_s,shuffle_write_s,shuffle_mb,remote_mb,failed_tasks
+app-20261220175039-0003,3 nodes hash,387.016,3866.732,2729.805,9.133,1934.9,1223.8,0
+app-20261220180939-0005,3 nodes hash,423.225,4175.258,2950.816,8.034,1934.9,1238.4,0
+app-20261220180415-0004,3 nodes hash pc2 killed by hand,259.316,1844.389,836.732,8.036,1934.9,976.4,4

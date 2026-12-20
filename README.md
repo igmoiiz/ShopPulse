@@ -1,11 +1,11 @@
 # ShopPulse
 
-Scalable, fault-tolerant analysis of ~9 GB of e-commerce click events (view → cart → purchase)
-with Apache Spark on a 3-laptop cluster, checked byte-for-byte against a sequential Python baseline.
+Scalable, fault-tolerant analysis of 5.7 GB of e-commerce click events (view → cart → purchase)
+with Apache Spark on a 3-machine cluster, checked byte-for-byte against a sequential Python baseline.
 
 CS-426 Parallel and Distributed Computing — Complex Computing Problem.
 
-The full specification is in [CLAUDE.md](CLAUDE.md). Quick start instructions are added as each build step lands.
+The full specification is in [CLAUDE.md](CLAUDE.md).
 
 ## Quick start
 
@@ -60,13 +60,15 @@ Progress report: [report/part2/CCP_Part2_Progress_Report.pdf](report/part2/CCP_P
 
 ### Part 3: cluster and dashboard
 
-- Cluster setup, step by step: [cluster/SETUP.md](cluster/SETUP.md) (3 laptops, Spark standalone from the venv's `pyspark`).
+- Cluster setup, step by step: [cluster/SETUP.md](cluster/SETUP.md) (Spark standalone from the venv's `pyspark`). Nodes used: pc1 Ubuntu laptop, pc2 Windows 11 laptop with WSL2,
+  pc3 one Hyper-V VM on a Windows 10 PC ([cluster/create_pc3_vm.ps1](cluster/create_pc3_vm.ps1)).
 - All cluster benchmarks (strong and weak scaling, worker-kill runs), on PC-1:
   ```bash
   source cluster/cluster.env
   bash scripts/run_part3.sh
   python scripts/parse_eventlog.py logs/<app id> --csv results/eventlog.csv   # compute vs shuffle time
   ```
+- Analysis and charts: `python scripts/part3_analysis.py`. Final report: [report/part3/CCP_Part3_Final_Report.pdf](report/part3/CCP_Part3_Final_Report.pdf).
 - LAN test: `python scripts/net_test.py server` on PC-2, `python scripts/net_test.py client pc2` on PC-1.
 - Dashboard: `streamlit run dashboard/app.py` (http://localhost:8501): business results of any folder in `out/`
   with the IDENTICAL check against a baseline output, and all performance results.
