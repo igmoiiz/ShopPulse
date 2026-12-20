@@ -24,7 +24,7 @@ if (-not (Get-VMSwitch | Where-Object Name -eq $Switch)) {
 }
 
 New-VM -Name $Name -Generation 2 -MemoryStartupBytes 8GB -SwitchName $Switch -VHDPath $Disk | Out-Null
-Set-VMProcessor -VMName $Name -Count 4                        # same as the 4 worker cores on pc1
+Set-VMProcessor -VMName $Name -Count 8                        # 8 threads = the 4 physical cores of this PC, like pc1
 Set-VMMemory -VMName $Name -DynamicMemoryEnabled $false
 Set-VMFirmware -VMName $Name -SecureBootTemplate MicrosoftUEFICertificateAuthority   # lets Ubuntu boot
 Add-VMDvdDrive -VMName $Name -Path $Seed                      # read once by cloud-init on the first boot
