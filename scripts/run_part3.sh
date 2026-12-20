@@ -9,10 +9,11 @@ source cluster/cluster.env
 
 DATA=$DATA_DIR
 CORES=${CORES:-4}            # SPARK_WORKER_CORES (cluster/spark-env.sh)
-KILL_AFTER=${KILL_AFTER:-60} # TODO(verify): pick from a 3-node run so the kill hits the session stage
+KILL_AFTER=${KILL_AFTER:-105} # seconds after the start; hits the session step (seen in the Spark UI, 20 Dec 2026)
 MASTER="spark://$MASTER_HOST:7077"
 # Driver 2g (spark-defaults.conf): pc1 has 7.5 GB and also runs a 3g executor; run_bench.py's default is 4g.
-BENCH="python scripts/run_bench.py --impl spark --part 3 --master $MASTER --cores-per-node $CORES --driver-memory 2g --event-log --skip-done"
+# Strategy none: partial totals per session, 3 times less data over the network than hash (results/part3_trials.csv).
+BENCH="python scripts/run_bench.py --impl spark --part 3 --master $MASTER --cores-per-node $CORES --driver-memory 2g --strategy none --event-log --skip-done"
 HOSTS=(pc1 pc2 pc3)
 
 # Start exactly the first N workers (pc1 first: it also runs the driver).

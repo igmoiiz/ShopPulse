@@ -13,7 +13,7 @@ A Spark event log is a JSON-lines file: one event per line. Every finished task 
 and, for fault-tolerance runs: failed tasks, removed executors and stage re-attempts (lineage
 recomputation after a lost node). task_s_per_host shows how the work was spread over the laptops.
 Field names checked against spark-core_2.13-4.3.0.jar (JsonProtocol); tested on a hand-written log.
-TODO(verify): on the first real cluster log, check that compute_s matches the job's own compute_s (REST API).
+Checked on the cluster logs of 20 Dec 2026: compute_s equals the job's own compute_s (REST API) in every run without stage retries.
 
 Usage:
     python scripts/parse_eventlog.py logs/<app id> [more logs ...] [--csv results/eventlog.csv]

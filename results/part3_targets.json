@@ -1,3 +1,12 @@
 {
- "baseline_s": 373.46
+ "baseline_s": 373.46,
+ "T2_strong_speedup": 0.958,
+ "T3_three_node_s": 299.376,
+ "T5_shuffle_share": 0.507,
+ "speedup_3node_vs_baseline": 1.247,
+ "T4_weak_efficiency": 0.375,
+ "T7_identical_runs": 5,
+ "T7_failure_runs": 5,
+ "T8_recovery_s": -27.256,
+ "T8_recovery_share": -0.091
 }
