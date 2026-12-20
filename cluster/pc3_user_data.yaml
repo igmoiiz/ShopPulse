@@ -1,0 +1,18 @@
+#cloud-config
+# First-boot settings for the pc3 VM (cluster/create_pc3_vm.ps1). Same user name and packages as pc1.
+# Replace SSH_PUBLIC_KEY before building the seed ISO. Login is by ssh key only, no password is set.
+hostname: pc3
+manage_etc_hosts: false
+users:
+  - name: pc-range
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - SSH_PUBLIC_KEY
+ssh_pwauth: false
+package_update: true
+packages: [openjdk-21-jdk-headless, python3-venv, git, curl]
+runcmd:
+  - install -d -o pc-range -g pc-range /data/shoppulse
